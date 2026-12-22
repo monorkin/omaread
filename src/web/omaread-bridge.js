@@ -61,6 +61,8 @@ let lastWheelTime = 0
 let coverObjectUrl = null
 let showingCover = false
 let lastTotalLocations = 0
+let activeTransition = null
+let suppressingRelocate = false
 
 let currentStyle = {
     background: '#121212',
@@ -80,7 +82,6 @@ let currentStyle = {
 
 const coverPage = document.getElementById('cover-page')
 const coverImage = document.getElementById('cover-image')
-const curlSheet = document.getElementById('page-curl-sheet')
 const footnotePopup = document.getElementById('footnote-popup')
 const footnoteHandler = new FootnoteHandler()
 
@@ -143,70 +144,87 @@ const clearCover = () => {
     }
 }
 
-const cancelAnimations = el => {
-    if (!el?.getAnimations) return
-    for (const anim of el.getAnimations())
-        anim.cancel()
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+// Runs a page mutation inside Chromium's View Transitions API so the old page
+// snapshot stays frozen until the new page (or new chapter) finishes rendering,
+// then animates between the real old and new GPU textures with zero flicker.
+const runWithTransition = async (direction, mutate) => {
+    const mode = currentStyle.pageTransition || 'none'
+    if (mode === 'none' || !currentStyle.paginated || typeof document.startViewTransition !== 'function') {
+        await mutate()
+        return
+    }
+
+    if (activeTransition) {
+        try { activeTransition.skipTransition() } catch {}
+        activeTransition = null
+    }
+
+    const visualForward = view?.book?.dir === 'rtl' ? direction < 0 : direction >= 0
+    document.documentElement.dataset.transition = mode
+    document.documentElement.dataset.dir = visualForward ? 'forward' : 'backward'
+
+    // Never await requestAnimationFrame inside startViewTransition's callback:
+    // Chromium freezes frame rendering until the callback resolves, which would
+    // stall the transition until Chromium's timeout.
+    const transition = document.startViewTransition(async () => {
+        suppressingRelocate = true
+        try {
+            await mutate()
+        } finally {
+            suppressingRelocate = false
+        }
+        if (!showingCover && view?.lastLocation)
+            reportRelocate(view.lastLocation)
+    })
+    activeTransition = transition
+    transition.finished.finally(() => {
+        if (activeTransition === transition) {
+            activeTransition = null
+            delete document.documentElement.dataset.transition
+            delete document.documentElement.dataset.dir
+        }
+    })
+    await transition.updateCallbackDone.catch(() => {})
 }
 
-// Plays the selected page transition ('none', 'fade', 'swipe', 'curl') on the
-// active surface. direction is +1 for forward, -1 for backward.
-const playPageTransition = (targetEl, direction, { skipSwipe = false } = {}) => {
-    const mode = currentStyle.pageTransition || 'none'
-    if (!targetEl || mode === 'none' || !currentStyle.paginated)
-        return
-    if (mode === 'swipe' && skipSwipe)
-        return
+// Turns one page via foliate-paginator and resolves as soon as the destination
+// page (including a newly loaded chapter) has rendered—without waiting for
+// paginator.js's trailing 100ms throttle delay.
+const turnPaginatorPage = direction => {
+    const renderer = view?.renderer
+    if (!renderer) return Promise.resolve()
 
-    const dir = view?.book?.dir === 'rtl' ? -direction : direction
-    cancelAnimations(targetEl)
-    cancelAnimations(curlSheet)
+    const beforeIndex = renderer.getContents?.()?.[0]?.index
+    const crossesSection = direction > 0
+        ? (renderer.page >= renderer.pages - 2)
+        : (renderer.page <= 1)
 
-    if (mode === 'fade') {
-        targetEl.animate(
-            [{ opacity: 0.15 }, { opacity: 1 }],
-            { duration: 180, easing: 'ease-out' },
-        )
-        return
-    }
-
-    if (mode === 'swipe') {
-        const offset = dir >= 0 ? 44 : -44
-        targetEl.animate(
-            [
-                { transform: `translateX(${offset}px)`, opacity: 0.72 },
-                { transform: 'translateX(0px)', opacity: 1 },
-            ],
-            { duration: 210, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-        )
-        return
-    }
-
-    if (mode === 'curl') {
-        const origin = dir >= 0 ? 'left center' : 'right center'
-        const startAngle = dir >= 0 ? 9 : -9
-        const startX = dir >= 0 ? 18 : -18
-        targetEl.style.transformOrigin = origin
-        const pageAnim = targetEl.animate(
-            [
-                { transform: `perspective(1600px) rotateY(${startAngle}deg) translateX(${startX}px)`, opacity: 0.82 },
-                { transform: 'perspective(1600px) rotateY(0deg) translateX(0px)', opacity: 1 },
-            ],
-            { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-        )
-        pageAnim.onfinish = () => { targetEl.style.transformOrigin = '' }
-        pageAnim.oncancel = () => { targetEl.style.transformOrigin = '' }
-
-        const sweepFrom = dir >= 0 ? '55%' : '-55%'
-        const sweepTo = dir >= 0 ? '-65%' : '65%'
-        curlSheet.animate(
-            [
-                { transform: `translateX(${sweepFrom}) skewX(${dir >= 0 ? -4 : 4}deg)`, opacity: 0.95 },
-                { transform: `translateX(${sweepTo}) skewX(${dir >= 0 ? -1 : 1}deg)`, opacity: 0 },
-            ],
-            { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-        )
-    }
+    return new Promise(resolve => {
+        let settled = false
+        const finish = () => {
+            if (settled) return
+            settled = true
+            renderer.removeEventListener('relocate', onRelocate)
+            clearTimeout(timer)
+            resolve()
+        }
+        const onRelocate = ({ detail }) => {
+            if (!crossesSection) {
+                finish()
+                return
+            }
+            // Crossing a chapter boundary first emits a transient 'page' relocate
+            // on the old section's blank margin; wait for the new section's render.
+            if (detail?.index !== beforeIndex)
+                delay(16).then(finish)
+        }
+        renderer.addEventListener('relocate', onRelocate)
+        const timer = setTimeout(finish, 450)
+        const turnPromise = direction > 0 ? view.next() : view.prev()
+        Promise.resolve(turnPromise).then(finish, finish)
+    })
 }
 
 const reportRelocate = detail => {
@@ -231,13 +249,11 @@ const reportRelocate = detail => {
     )
 }
 
-const showCoverPage = (animate = false) => {
+const showCoverPage = () => {
     if (!coverObjectUrl) return false
     closeFootnote()
     showingCover = true
     coverPage.classList.add('visible')
-    if (animate)
-        playPageTransition(coverPage, -1)
     const locationLabel = lastTotalLocations > 0 ? `0 / ${lastTotalLocations}` : '0'
     backend?.onRelocate(
         COVER_TOKEN,
@@ -250,12 +266,10 @@ const showCoverPage = (animate = false) => {
     return true
 }
 
-const hideCoverPage = (notify = true, animate = false) => {
+const hideCoverPage = (notify = true) => {
     if (!showingCover) return
     showingCover = false
     coverPage.classList.remove('visible')
-    if (animate && view)
-        playPageTransition(view, 1)
     if (notify && view?.lastLocation)
         reportRelocate(view.lastLocation)
 }
@@ -345,8 +359,7 @@ const applyRootColors = s => {
     root.setProperty('--fg', s.foreground)
     root.setProperty('--accent', s.accent)
     root.setProperty('--selection', s.selection)
-    root.setProperty('--curl-shadow', s.light ? 'rgba(0, 0, 0, 0.16)' : 'rgba(0, 0, 0, 0.50)')
-    root.setProperty('--curl-crest', s.light ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.10)')
+    root.setProperty('--curl-shadow', s.light ? 'rgba(0, 0, 0, 0.22)' : 'rgba(0, 0, 0, 0.55)')
 }
 
 const applyViewSettings = () => {
@@ -355,10 +368,9 @@ const applyViewSettings = () => {
     if (!view.isFixedLayout) {
         const marginPreset = MARGIN_PRESETS[currentStyle.margins] ?? MARGIN_PRESETS.normal
         view.renderer.setAttribute('flow', currentStyle.paginated ? 'paginated' : 'scrolled')
-        if (currentStyle.paginated && currentStyle.pageTransition === 'swipe')
-            view.renderer.setAttribute('animated', '')
-        else
-            view.renderer.removeAttribute('animated')
+        // Keep foliate-paginator's internal scroll animation off: View
+        // Transitions animate both intra-chapter and inter-chapter turns cleanly.
+        view.renderer.removeAttribute('animated')
         view.renderer.setAttribute('max-column-count', String(currentStyle.pageColumns === 1 ? 1 : 2))
         view.renderer.setAttribute('gap', marginPreset.gap)
         view.renderer.setAttribute('margin', marginPreset.margin)
@@ -420,6 +432,10 @@ const openBook = async (url, lastLocation) => {
     clearCover()
     lastTotalLocations = 0
     activeSearchId++
+    if (activeTransition) {
+        try { activeTransition.skipTransition() } catch {}
+        activeTransition = null
+    }
     if (view) {
         view.close()
         view.remove()
@@ -455,7 +471,7 @@ const openBook = async (url, lastLocation) => {
         view.addEventListener('relocate', ({ detail }) => {
             if (detail?.location?.total)
                 lastTotalLocations = detail.location.total
-            if (!showingCover)
+            if (!showingCover && !suppressingRelocate)
                 reportRelocate(detail)
         })
 
@@ -474,12 +490,12 @@ const openBook = async (url, lastLocation) => {
 
         applyViewSettings()
         if (wantCover)
-            showCoverPage(false)
+            showCoverPage()
 
         await view.init({ lastLocation: resumeLocation, showTextStart: false })
 
         if (wantCover)
-            showCoverPage(false)
+            showCoverPage()
 
         const title = formatLanguageMap(book.metadata?.title) || ''
         const author = formatContributor(book.metadata?.author) || ''
@@ -502,6 +518,10 @@ const closeBook = () => {
     clearCover()
     lastTotalLocations = 0
     activeSearchId++
+    if (activeTransition) {
+        try { activeTransition.skipTransition() } catch {}
+        activeTransition = null
+    }
     if (view) {
         view.close()
         view.remove()
@@ -519,34 +539,23 @@ const navigate = async action => {
 
     if (showingCover) {
         if (normalized === 'next')
-            hideCoverPage(true, true)
+            await runWithTransition(1, () => { hideCoverPage(true) })
         return
     }
 
     const atBookStart = Boolean(view.renderer?.atStart)
         && (currentStyle.paginated || (view.renderer?.start ?? 0) <= 2)
     if (normalized === 'prev' && coverObjectUrl && atBookStart) {
-        showCoverPage(true)
+        await runWithTransition(-1, () => { showCoverPage() })
         return
     }
 
-    const beforeIndex = view.renderer?.getContents?.()?.[0]?.index
-    const beforeCfi = view.lastLocation?.cfi
-
     if (normalized === 'next') {
         if (view.renderer?.atEnd) return
-        await view.next()
-        const afterIndex = view.renderer?.getContents?.()?.[0]?.index
-        if (view.lastLocation?.cfi !== beforeCfi || afterIndex !== beforeIndex) {
-            // Within a section, foliate-paginator already animates 'swipe' natively.
-            playPageTransition(view, 1, { skipSwipe: afterIndex === beforeIndex })
-        }
+        await runWithTransition(1, () => turnPaginatorPage(1))
     } else if (normalized === 'prev') {
         if (atBookStart) return
-        await view.prev()
-        const afterIndex = view.renderer?.getContents?.()?.[0]?.index
-        if (view.lastLocation?.cfi !== beforeCfi || afterIndex !== beforeIndex)
-            playPageTransition(view, -1, { skipSwipe: afterIndex === beforeIndex })
+        await runWithTransition(-1, () => turnPaginatorPage(-1))
     } else if (normalized === 'back') {
         view.history.back()
     } else if (normalized === 'forward') {
@@ -558,10 +567,10 @@ const goTo = target => {
     if (!view || !target) return
     closeFootnote()
     if (target === COVER_TOKEN) {
-        showCoverPage(false)
+        showCoverPage()
         return
     }
-    hideCoverPage(false, false)
+    hideCoverPage(false)
     view.goTo(target).catch(err => console.error(err))
 }
 
@@ -569,10 +578,10 @@ const goToFraction = frac => {
     if (!view) return
     closeFootnote()
     if (coverObjectUrl && frac <= 0.0001) {
-        showCoverPage(false)
+        showCoverPage()
         return
     }
-    hideCoverPage(false, false)
+    hideCoverPage(false)
     view.goToFraction(frac).catch(err => console.error(err))
 }
 

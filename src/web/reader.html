@@ -10,8 +10,7 @@
         --fg: #e5e5e5;
         --accent: #ffd60a;
         --selection: #2a2a2a;
-        --curl-shadow: rgba(0, 0, 0, 0.42);
-        --curl-crest: rgba(255, 255, 255, 0.10);
+        --curl-shadow: rgba(0, 0, 0, 0.50);
     }
     html, body {
         margin: 0;
@@ -27,7 +26,6 @@
         display: block;
         width: 100%;
         height: 100%;
-        will-change: transform, opacity;
     }
     #cover-page {
         position: fixed;
@@ -39,7 +37,6 @@
         box-sizing: border-box;
         background: var(--bg);
         z-index: 10;
-        will-change: transform, opacity;
     }
     #cover-page.visible {
         display: flex;
@@ -54,22 +51,6 @@
         box-shadow: 0 18px 48px rgba(0, 0, 0, 0.4);
         user-select: none;
         -webkit-user-drag: none;
-    }
-    #page-curl-sheet {
-        position: fixed;
-        inset: 0;
-        pointer-events: none;
-        z-index: 15;
-        opacity: 0;
-        will-change: transform, opacity;
-        background: linear-gradient(
-            90deg,
-            transparent 0%,
-            var(--curl-shadow) 42%,
-            var(--curl-crest) 50%,
-            var(--bg) 54%,
-            transparent 72%
-        );
     }
     #footnote-popup {
         position: fixed;
@@ -97,6 +78,130 @@
     #footnote-popup a {
         color: var(--accent);
     }
+
+    /* Native GPU View Transitions between exact old/new page snapshots */
+    ::view-transition {
+        background: var(--bg);
+    }
+    ::view-transition-group(root) {
+        animation: none;
+    }
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+        mix-blend-mode: normal;
+        background: var(--bg);
+        backface-visibility: hidden;
+    }
+
+    /* Fade: true cross-dissolve between old and new page */
+    html[data-transition="fade"]::view-transition-old(root) {
+        animation: omaread-fade-out 180ms ease-out both;
+    }
+    html[data-transition="fade"]::view-transition-new(root) {
+        animation: omaread-fade-in 180ms ease-out both;
+    }
+    @keyframes omaread-fade-out {
+        from { opacity: 1; }
+        to   { opacity: 0; }
+    }
+    @keyframes omaread-fade-in {
+        from { opacity: 0; }
+        to   { opacity: 1; }
+    }
+
+    /* Swipe: smooth side-by-side slide for both pages and chapter boundaries */
+    html[data-transition="swipe"][data-dir="forward"]::view-transition-old(root) {
+        animation: omaread-slide-out-left 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    html[data-transition="swipe"][data-dir="forward"]::view-transition-new(root) {
+        animation: omaread-slide-in-right 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    html[data-transition="swipe"][data-dir="backward"]::view-transition-old(root) {
+        animation: omaread-slide-out-right 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    html[data-transition="swipe"][data-dir="backward"]::view-transition-new(root) {
+        animation: omaread-slide-in-left 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    @keyframes omaread-slide-out-left {
+        from { transform: translateX(0); }
+        to   { transform: translateX(-100%); }
+    }
+    @keyframes omaread-slide-in-right {
+        from { transform: translateX(100%); }
+        to   { transform: translateX(0); }
+    }
+    @keyframes omaread-slide-out-right {
+        from { transform: translateX(0); }
+        to   { transform: translateX(100%); }
+    }
+    @keyframes omaread-slide-in-left {
+        from { transform: translateX(-100%); }
+        to   { transform: translateX(0); }
+    }
+
+    /* Curl: turning physical page away to reveal the new page underneath */
+    html[data-transition="curl"][data-dir="forward"]::view-transition-new(root) {
+        z-index: 1;
+        animation: omaread-under-reveal 320ms cubic-bezier(0.25, 0.85, 0.35, 1) both;
+    }
+    html[data-transition="curl"][data-dir="forward"]::view-transition-old(root) {
+        z-index: 2;
+        transform-origin: left center;
+        box-shadow: 20px 0 44px var(--curl-shadow);
+        animation: omaread-curl-forward 320ms cubic-bezier(0.32, 0.72, 0.25, 1) both;
+    }
+    html[data-transition="curl"][data-dir="backward"]::view-transition-old(root) {
+        z-index: 1;
+        animation: omaread-under-cover 320ms cubic-bezier(0.25, 0.85, 0.35, 1) both;
+    }
+    html[data-transition="curl"][data-dir="backward"]::view-transition-new(root) {
+        z-index: 2;
+        transform-origin: left center;
+        box-shadow: 20px 0 44px var(--curl-shadow);
+        animation: omaread-curl-backward 320ms cubic-bezier(0.22, 0.85, 0.32, 1) both;
+    }
+    @keyframes omaread-curl-forward {
+        0% {
+            transform: perspective(2400px) rotateY(0deg);
+            filter: brightness(1);
+            opacity: 1;
+        }
+        65% {
+            transform: perspective(2400px) rotateY(-72deg);
+            filter: brightness(0.84);
+            opacity: 0.96;
+        }
+        100% {
+            transform: perspective(2400px) rotateY(-96deg);
+            filter: brightness(0.72);
+            opacity: 0;
+        }
+    }
+    @keyframes omaread-curl-backward {
+        0% {
+            transform: perspective(2400px) rotateY(-96deg);
+            filter: brightness(0.72);
+            opacity: 0;
+        }
+        35% {
+            transform: perspective(2400px) rotateY(-64deg);
+            filter: brightness(0.86);
+            opacity: 0.96;
+        }
+        100% {
+            transform: perspective(2400px) rotateY(0deg);
+            filter: brightness(1);
+            opacity: 1;
+        }
+    }
+    @keyframes omaread-under-reveal {
+        from { filter: brightness(0.88); }
+        to   { filter: brightness(1); }
+    }
+    @keyframes omaread-under-cover {
+        from { filter: brightness(1); }
+        to   { filter: brightness(0.88); }
+    }
 </style>
 <script src="omaread://app/qwebchannel.js"></script>
 </head>
@@ -104,7 +209,6 @@
 <div id="cover-page" aria-label="Book cover">
     <img id="cover-image" alt="Book cover">
 </div>
-<div id="page-curl-sheet" aria-hidden="true"></div>
 <div id="footnote-popup" role="dialog" aria-label="Footnote"></div>
 <script type="module" src="omaread://app/omaread-bridge.js"></script>
 </body>

@@ -4,6 +4,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFont>
+#include <QFontDatabase>
+#include <QFontInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -368,6 +371,37 @@ void Backend::dismissError() {
         return;
     m_errorMessage.clear();
     emit errorChanged();
+}
+
+QString Backend::previewFontFamily(const QString &key) const {
+    auto pickFirst = [](const QStringList &candidates, QFont::StyleHint hint) {
+        for (const QString &family : candidates) {
+            if (QFontDatabase::hasFamily(family))
+                return family;
+        }
+        QFont fallback;
+        fallback.setStyleHint(hint);
+        return QFontInfo(fallback).family();
+    };
+
+    if (key == QStringLiteral("serif")) {
+        return pickFirst({QStringLiteral("Literata"), QStringLiteral("Source Serif 4"),
+                          QStringLiteral("Noto Serif"), QStringLiteral("Georgia"),
+                          QStringLiteral("Liberation Serif"), QStringLiteral("DejaVu Serif")},
+                         QFont::Serif);
+    }
+    if (key == QStringLiteral("sans")) {
+        return pickFirst({QStringLiteral("Inter"), QStringLiteral("Noto Sans"),
+                          QStringLiteral("Liberation Sans"), QStringLiteral("DejaVu Sans")},
+                         QFont::SansSerif);
+    }
+    if (key == QStringLiteral("mono")) {
+        return pickFirst({QStringLiteral("JetBrains Mono"), QStringLiteral("JetBrainsMono Nerd Font"),
+                          QStringLiteral("Fira Code"), QStringLiteral("Noto Sans Mono"),
+                          QStringLiteral("Liberation Mono"), QStringLiteral("DejaVu Sans Mono")},
+                         QFont::Monospace);
+    }
+    return {};
 }
 
 void Backend::onReaderReady() {

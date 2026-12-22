@@ -114,6 +114,7 @@ public:
     Q_INVOKABLE void startSearch(const QString &query);
     Q_INVOKABLE void clearSearch();
     Q_INVOKABLE void dismissError();
+    Q_INVOKABLE QString previewFontFamily(const QString &key) const;
 
     // Slots invoked by the bundled reader over QWebChannel.
     Q_INVOKABLE void onReaderReady();

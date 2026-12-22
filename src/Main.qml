@@ -19,6 +19,11 @@ ApplicationWindow {
     Material.foreground: theme.foreground
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
+
+    FontLoader {
+        id: dyslexicFont
+        source: "qrc:/web/fonts/opendyslexic-regular.ttf"
+    }
     // Keep WebEngine uninitialized until a book is opened so launching without
     // a file is instant; once loaded, keep it warm across books.
     property bool readerEverOpened: false
@@ -840,10 +845,10 @@ ApplicationWindow {
 
                 Repeater {
                     model: [
-                        { id: "serif", label: qsTr("Serif") },
-                        { id: "sans", label: qsTr("Sans") },
-                        { id: "mono", label: qsTr("Mono") },
-                        { id: "dyslexic", label: qsTr("Dyslexic") }
+                        { id: "serif", label: qsTr("Serif"), family: backend.previewFontFamily("serif"), size: 13 },
+                        { id: "sans", label: qsTr("Sans"), family: backend.previewFontFamily("sans"), size: 12 },
+                        { id: "mono", label: qsTr("Mono"), family: backend.previewFontFamily("mono"), size: 12 },
+                        { id: "dyslexic", label: qsTr("Dyslexic"), family: dyslexicFont.name, size: 11 }
                     ]
                     delegate: Button {
                         required property var modelData
@@ -856,7 +861,8 @@ ApplicationWindow {
                         onClicked: backend.setFontFamily(modelData.id)
                         contentItem: Label {
                             text: modelData.label
-                            font.pixelSize: 12
+                            font.family: modelData.family
+                            font.pixelSize: modelData.size
                             color: backend.fontFamily === modelData.id ? theme.accentForeground : theme.foreground
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter

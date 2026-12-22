@@ -11,6 +11,7 @@
         <file alias="i18n/da.json">i18n/da.json</file>
         <file alias="web/reader.html">web/reader.html</file>
         <file alias="web/omaread-bridge.js">web/omaread-bridge.js</file>
+        <file alias="web/fonts/opendyslexic-regular.ttf">web/fonts/opendyslexic-regular.ttf</file>
         <file alias="web/fonts/opendyslexic-regular.woff2">web/fonts/opendyslexic-regular.woff2</file>
         <file alias="web/fonts/opendyslexic-bold.woff2">web/fonts/opendyslexic-bold.woff2</file>
         <file alias="web/fonts/opendyslexic-italic.woff2">web/fonts/opendyslexic-italic.woff2</file>

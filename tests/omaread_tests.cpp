@@ -251,12 +251,22 @@ private slots:
             QVERIFY(backend.bookmarked());
             QCOMPARE(backend.bookmarks().size(), 1);
 
+            QCOMPARE(backend.lineSpacing(), QString("normal"));
+            QCOMPARE(backend.margins(), QString("normal"));
+            QCOMPARE(backend.pageTransition(), QString("none"));
+
             backend.increaseFontSize();
-            backend.cycleFontFamily();
+            backend.setLineSpacing("wide");
+            backend.setMargins("narrow");
+            backend.setFontFamily("dyslexic");
+            backend.setPageTransition("curl");
             backend.togglePageColumns();
             backend.togglePaginated();
             QCOMPARE(backend.fontSize(), 21);
-            QCOMPARE(backend.fontFamily(), QString("sans"));
+            QCOMPARE(backend.lineSpacing(), QString("wide"));
+            QCOMPARE(backend.margins(), QString("narrow"));
+            QCOMPARE(backend.fontFamily(), QString("dyslexic"));
+            QCOMPARE(backend.pageTransition(), QString("curl"));
             QCOMPARE(backend.pageColumns(), 1);
             QVERIFY(!backend.paginated());
         }
@@ -264,9 +274,22 @@ private slots:
         // Reopen in a fresh Backend instance and verify position, bookmarks, and style survived.
         Backend restored(&schemeHandler, nullptr, statePath);
         QCOMPARE(restored.fontSize(), 21);
-        QCOMPARE(restored.fontFamily(), QString("sans"));
+        QCOMPARE(restored.lineSpacing(), QString("wide"));
+        QCOMPARE(restored.margins(), QString("narrow"));
+        QCOMPARE(restored.fontFamily(), QString("dyslexic"));
+        QCOMPARE(restored.pageTransition(), QString("curl"));
         QCOMPARE(restored.pageColumns(), 1);
         QVERIFY(!restored.paginated());
+
+        // Cycle font family visits serif -> sans -> mono -> dyslexic -> serif.
+        restored.cycleFontFamily();
+        QCOMPARE(restored.fontFamily(), QString("serif"));
+        restored.cycleFontFamily();
+        QCOMPARE(restored.fontFamily(), QString("sans"));
+        restored.cycleFontFamily();
+        QCOMPARE(restored.fontFamily(), QString("mono"));
+        restored.cycleFontFamily();
+        QCOMPARE(restored.fontFamily(), QString("dyslexic"));
 
         QVERIFY(restored.openFile(bookPath));
         QCOMPARE(restored.currentCfi(), QString("epubcfi(/6/4!/4/2)"));

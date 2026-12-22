@@ -13,11 +13,12 @@ Item {
             selection: (theme.colors.selection || theme.accent).toString(),
             light: theme.light,
             fontSize: backend.fontSize,
-            lineHeight: backend.lineHeight,
+            lineSpacing: backend.lineSpacing,
+            margins: backend.margins,
             fontFamily: backend.fontFamily,
-            maxColumnWidth: backend.maxColumnWidth,
             paginated: backend.paginated,
             pageColumns: backend.pageColumns,
+            pageTransition: backend.pageTransition,
             justify: backend.justify
         })
         webView.runJavaScript("window.omaread && window.omaread.updateStyle(" + payload + ");")

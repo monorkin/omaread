@@ -31,11 +31,12 @@ class Backend : public QObject {
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorChanged)
 
     Q_PROPERTY(int fontSize READ fontSize WRITE setFontSize NOTIFY styleChanged)
-    Q_PROPERTY(double lineHeight READ lineHeight WRITE setLineHeight NOTIFY styleChanged)
+    Q_PROPERTY(QString lineSpacing READ lineSpacing WRITE setLineSpacing NOTIFY styleChanged)
+    Q_PROPERTY(QString margins READ margins WRITE setMargins NOTIFY styleChanged)
     Q_PROPERTY(QString fontFamily READ fontFamily WRITE setFontFamily NOTIFY styleChanged)
-    Q_PROPERTY(int maxColumnWidth READ maxColumnWidth WRITE setMaxColumnWidth NOTIFY styleChanged)
     Q_PROPERTY(bool paginated READ paginated WRITE setPaginated NOTIFY styleChanged)
     Q_PROPERTY(int pageColumns READ pageColumns WRITE setPageColumns NOTIFY styleChanged)
+    Q_PROPERTY(QString pageTransition READ pageTransition WRITE setPageTransition NOTIFY styleChanged)
     Q_PROPERTY(bool justify READ justify WRITE setJustify NOTIFY styleChanged)
 
     Q_PROPERTY(bool stubReader READ stubReader WRITE setStubReader NOTIFY stubReaderChanged)
@@ -66,20 +67,22 @@ public:
     QString errorMessage() const { return m_errorMessage; }
 
     int fontSize() const { return m_fontSize; }
-    double lineHeight() const { return m_lineHeight; }
+    QString lineSpacing() const { return m_lineSpacing; }
+    QString margins() const { return m_margins; }
     QString fontFamily() const { return m_fontFamily; }
-    int maxColumnWidth() const { return m_maxColumnWidth; }
     bool paginated() const { return m_paginated; }
     int pageColumns() const { return m_pageColumns; }
+    QString pageTransition() const { return m_pageTransition; }
     bool justify() const { return m_justify; }
     bool stubReader() const { return m_stubReader; }
 
     void setFontSize(int size);
-    void setLineHeight(double height);
+    void setLineSpacing(const QString &spacing);
+    void setMargins(const QString &margins);
     void setFontFamily(const QString &family);
-    void setMaxColumnWidth(int width);
     void setPaginated(bool paginated);
     void setPageColumns(int columns);
+    void setPageTransition(const QString &transition);
     void setJustify(bool justify);
     void setStubReader(bool stub);
 
@@ -100,8 +103,6 @@ public:
     Q_INVOKABLE void increaseFontSize();
     Q_INVOKABLE void decreaseFontSize();
     Q_INVOKABLE void resetFontSize();
-    Q_INVOKABLE void increaseLineHeight();
-    Q_INVOKABLE void decreaseLineHeight();
     Q_INVOKABLE void cycleFontFamily();
     Q_INVOKABLE void togglePaginated();
     Q_INVOKABLE void togglePageColumns();
@@ -181,10 +182,11 @@ private:
     QString m_errorMessage;
 
     int m_fontSize = 19;
-    double m_lineHeight = 1.55;
+    QString m_lineSpacing = QStringLiteral("normal");
+    QString m_margins = QStringLiteral("normal");
     QString m_fontFamily = QStringLiteral("serif");
-    int m_maxColumnWidth = 720;
     bool m_paginated = true;
     int m_pageColumns = 2;
+    QString m_pageTransition = QStringLiteral("none");
     bool m_justify = true;
 };

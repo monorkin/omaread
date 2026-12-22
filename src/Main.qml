@@ -715,8 +715,8 @@ ApplicationWindow {
         }
 
         ColumnLayout {
-            implicitWidth: 300
-            spacing: 14
+            implicitWidth: 340
+            spacing: 12
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 
@@ -764,41 +764,10 @@ ApplicationWindow {
                 }
             }
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                Label {
-                    Layout.fillWidth: true
-                    text: qsTr("Line spacing")
-                    color: win.mutedColor
-                }
-
-                Button {
-                    text: "−"
-                    focusPolicy: Qt.NoFocus
-                    Material.roundedScale: Math.min(4, theme.radius)
-                    Material.background: win.panelColor
-                    Material.foreground: theme.foreground
-                    onClicked: backend.decreaseLineHeight()
-                }
-
-                Label {
-                    Layout.preferredWidth: 44
-                    horizontalAlignment: Text.AlignHCenter
-                    text: backend.lineHeight.toLocaleString(Qt.locale(), 'f', 2)
-                    color: theme.foreground
-                    visible: translator.language.length > 0
-                }
-
-                Button {
-                    text: "+"
-                    focusPolicy: Qt.NoFocus
-                    Material.roundedScale: Math.min(4, theme.radius)
-                    Material.background: win.panelColor
-                    Material.foreground: theme.foreground
-                    onClicked: backend.increaseLineHeight()
-                }
+            Label {
+                text: qsTr("Font")
+                font.pixelSize: 12
+                color: win.mutedColor
             }
 
             RowLayout {
@@ -809,7 +778,8 @@ ApplicationWindow {
                     model: [
                         { id: "serif", label: qsTr("Serif") },
                         { id: "sans", label: qsTr("Sans") },
-                        { id: "mono", label: qsTr("Mono") }
+                        { id: "mono", label: qsTr("Mono") },
+                        { id: "dyslexic", label: qsTr("Dyslexic") }
                     ]
                     delegate: Button {
                         required property var modelData
@@ -822,12 +792,94 @@ ApplicationWindow {
                         onClicked: backend.setFontFamily(modelData.id)
                         contentItem: Label {
                             text: modelData.label
+                            font.pixelSize: 12
                             color: backend.fontFamily === modelData.id ? theme.accentForeground : theme.foreground
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
                         }
                     }
                 }
+            }
+
+            Label {
+                text: qsTr("Line spacing")
+                font.pixelSize: 12
+                color: win.mutedColor
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                Repeater {
+                    model: [
+                        { id: "tight", label: qsTr("Tight") },
+                        { id: "normal", label: qsTr("Normal") },
+                        { id: "wide", label: qsTr("Wide") }
+                    ]
+                    delegate: Button {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        text: modelData.label
+                        highlighted: backend.lineSpacing === modelData.id
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: Math.min(4, theme.radius)
+                        Material.background: highlighted ? theme.accent : win.panelColor
+                        onClicked: backend.lineSpacing = modelData.id
+                        contentItem: Label {
+                            text: modelData.label
+                            font.pixelSize: 12
+                            color: backend.lineSpacing === modelData.id ? theme.accentForeground : theme.foreground
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+            }
+
+            Label {
+                text: qsTr("Margins")
+                font.pixelSize: 12
+                color: win.mutedColor
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                Repeater {
+                    model: [
+                        { id: "narrow", label: qsTr("Narrow") },
+                        { id: "normal", label: qsTr("Normal") },
+                        { id: "wide", label: qsTr("Wide") }
+                    ]
+                    delegate: Button {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        text: modelData.label
+                        highlighted: backend.margins === modelData.id
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: Math.min(4, theme.radius)
+                        Material.background: highlighted ? theme.accent : win.panelColor
+                        onClicked: backend.margins = modelData.id
+                        contentItem: Label {
+                            text: modelData.label
+                            font.pixelSize: 12
+                            color: backend.margins === modelData.id ? theme.accentForeground : theme.foreground
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+            }
+
+            Label {
+                text: qsTr("Layout")
+                font.pixelSize: 12
+                color: win.mutedColor
             }
 
             RowLayout {
@@ -844,6 +896,7 @@ ApplicationWindow {
                     onClicked: backend.paginated = true
                     contentItem: Label {
                         text: qsTr("Paginated")
+                        font.pixelSize: 12
                         color: backend.paginated ? theme.accentForeground : theme.foreground
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
@@ -860,6 +913,7 @@ ApplicationWindow {
                     onClicked: backend.paginated = false
                     contentItem: Label {
                         text: qsTr("Scrolled")
+                        font.pixelSize: 12
                         color: !backend.paginated ? theme.accentForeground : theme.foreground
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
@@ -883,6 +937,7 @@ ApplicationWindow {
                     onClicked: backend.pageColumns = 1
                     contentItem: Label {
                         text: qsTr("1 page")
+                        font.pixelSize: 12
                         color: backend.pageColumns === 1 ? theme.accentForeground : theme.foreground
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
@@ -900,9 +955,50 @@ ApplicationWindow {
                     onClicked: backend.pageColumns = 2
                     contentItem: Label {
                         text: qsTr("2 pages")
+                        font.pixelSize: 12
                         color: backend.pageColumns === 2 ? theme.accentForeground : theme.foreground
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
+                    }
+                }
+            }
+
+            Label {
+                text: qsTr("Page transition")
+                font.pixelSize: 12
+                color: win.mutedColor
+                visible: backend.paginated
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                visible: backend.paginated
+
+                Repeater {
+                    model: [
+                        { id: "none", label: qsTr("None") },
+                        { id: "fade", label: qsTr("Fade") },
+                        { id: "swipe", label: qsTr("Swipe") },
+                        { id: "curl", label: qsTr("Curl") }
+                    ]
+                    delegate: Button {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        text: modelData.label
+                        highlighted: backend.pageTransition === modelData.id
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: Math.min(4, theme.radius)
+                        Material.background: highlighted ? theme.accent : win.panelColor
+                        onClicked: backend.pageTransition = modelData.id
+                        contentItem: Label {
+                            text: modelData.label
+                            font.pixelSize: 12
+                            color: backend.pageTransition === modelData.id ? theme.accentForeground : theme.foreground
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
                     }
                 }
             }

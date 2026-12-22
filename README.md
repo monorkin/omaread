@@ -21,9 +21,9 @@ Reads **EPUB**, **MOBI**, **AZW3 / KF8**, **FB2**, and **CBZ** books in a single
 | `T` | Show or hide contents sidebar |
 | `/` / `Ctrl+F` | Search in book |
 | `B` | Toggle bookmark on current page |
-| `A` | Reading appearance (font size, spacing, family, layout) |
+| `A` | Reading appearance (font size, family, line spacing, margins, layout, page transition) |
 | `+` / `-` / `0` | Increase, decrease, or reset font size |
-| `F` | Cycle font family (Serif / Sans / Mono) |
+| `F` | Cycle font family (Serif / Sans / Mono / Dyslexic) |
 | `M` | Toggle paginated or scrolled view |
 | `C` | Switch between one or two pages |
 | `[` / `]` | Jump back or forward in link history |

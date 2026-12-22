@@ -87,31 +87,35 @@ void Backend::setFontSize(int size) {
     emit styleChanged();
 }
 
-void Backend::setLineHeight(double height) {
-    const double clamped = std::round(std::clamp(height, 1.2, 2.2) * 20.0) / 20.0;
-    if (qFuzzyCompare(m_lineHeight, clamped))
+void Backend::setLineSpacing(const QString &spacing) {
+    if (spacing != QStringLiteral("tight") && spacing != QStringLiteral("normal")
+        && spacing != QStringLiteral("wide"))
         return;
-    m_lineHeight = clamped;
+    if (m_lineSpacing == spacing)
+        return;
+    m_lineSpacing = spacing;
+    saveState();
+    emit styleChanged();
+}
+
+void Backend::setMargins(const QString &margins) {
+    if (margins != QStringLiteral("narrow") && margins != QStringLiteral("normal")
+        && margins != QStringLiteral("wide"))
+        return;
+    if (m_margins == margins)
+        return;
+    m_margins = margins;
     saveState();
     emit styleChanged();
 }
 
 void Backend::setFontFamily(const QString &family) {
     if (family != QStringLiteral("serif") && family != QStringLiteral("sans")
-        && family != QStringLiteral("mono"))
+        && family != QStringLiteral("mono") && family != QStringLiteral("dyslexic"))
         return;
     if (m_fontFamily == family)
         return;
     m_fontFamily = family;
-    saveState();
-    emit styleChanged();
-}
-
-void Backend::setMaxColumnWidth(int width) {
-    const int clamped = std::clamp(width, 500, 1100);
-    if (m_maxColumnWidth == clamped)
-        return;
-    m_maxColumnWidth = clamped;
     saveState();
     emit styleChanged();
 }
@@ -129,6 +133,17 @@ void Backend::setPageColumns(int columns) {
     if (m_pageColumns == clamped)
         return;
     m_pageColumns = clamped;
+    saveState();
+    emit styleChanged();
+}
+
+void Backend::setPageTransition(const QString &transition) {
+    if (transition != QStringLiteral("none") && transition != QStringLiteral("fade")
+        && transition != QStringLiteral("swipe") && transition != QStringLiteral("curl"))
+        return;
+    if (m_pageTransition == transition)
+        return;
+    m_pageTransition = transition;
     saveState();
     emit styleChanged();
 }
@@ -271,14 +286,14 @@ void Backend::goToFraction(double fraction) {
 void Backend::increaseFontSize() { setFontSize(m_fontSize + 2); }
 void Backend::decreaseFontSize() { setFontSize(m_fontSize - 2); }
 void Backend::resetFontSize() { setFontSize(19); }
-void Backend::increaseLineHeight() { setLineHeight(m_lineHeight + 0.1); }
-void Backend::decreaseLineHeight() { setLineHeight(m_lineHeight - 0.1); }
 
 void Backend::cycleFontFamily() {
     if (m_fontFamily == QStringLiteral("serif"))
         setFontFamily(QStringLiteral("sans"));
     else if (m_fontFamily == QStringLiteral("sans"))
         setFontFamily(QStringLiteral("mono"));
+    else if (m_fontFamily == QStringLiteral("mono"))
+        setFontFamily(QStringLiteral("dyslexic"));
     else
         setFontFamily(QStringLiteral("serif"));
 }
@@ -456,19 +471,37 @@ void Backend::loadState() {
     const QJsonObject style = root.value(QStringLiteral("style")).toObject();
     if (style.contains(QStringLiteral("fontSize")))
         m_fontSize = std::clamp(style.value(QStringLiteral("fontSize")).toInt(19), 12, 36);
-    if (style.contains(QStringLiteral("lineHeight")))
-        m_lineHeight = std::clamp(style.value(QStringLiteral("lineHeight")).toDouble(1.55), 1.2, 2.2);
+    if (style.contains(QStringLiteral("lineSpacing"))) {
+        const QString s = style.value(QStringLiteral("lineSpacing")).toString();
+        if (s == QStringLiteral("tight") || s == QStringLiteral("normal") || s == QStringLiteral("wide"))
+            m_lineSpacing = s;
+    } else if (style.contains(QStringLiteral("lineHeight"))) {
+        const double lh = style.value(QStringLiteral("lineHeight")).toDouble(1.55);
+        m_lineSpacing = lh < 1.45 ? QStringLiteral("tight")
+                      : lh > 1.75 ? QStringLiteral("wide")
+                                  : QStringLiteral("normal");
+    }
+    if (style.contains(QStringLiteral("margins"))) {
+        const QString m = style.value(QStringLiteral("margins")).toString();
+        if (m == QStringLiteral("narrow") || m == QStringLiteral("normal") || m == QStringLiteral("wide"))
+            m_margins = m;
+    }
     if (style.contains(QStringLiteral("fontFamily"))) {
         const QString f = style.value(QStringLiteral("fontFamily")).toString();
-        if (f == QStringLiteral("serif") || f == QStringLiteral("sans") || f == QStringLiteral("mono"))
+        if (f == QStringLiteral("serif") || f == QStringLiteral("sans")
+            || f == QStringLiteral("mono") || f == QStringLiteral("dyslexic"))
             m_fontFamily = f;
     }
-    if (style.contains(QStringLiteral("maxColumnWidth")))
-        m_maxColumnWidth = std::clamp(style.value(QStringLiteral("maxColumnWidth")).toInt(720), 500, 1100);
     if (style.contains(QStringLiteral("paginated")))
         m_paginated = style.value(QStringLiteral("paginated")).toBool(true);
     if (style.contains(QStringLiteral("pageColumns")))
         m_pageColumns = style.value(QStringLiteral("pageColumns")).toInt(2) <= 1 ? 1 : 2;
+    if (style.contains(QStringLiteral("pageTransition"))) {
+        const QString t = style.value(QStringLiteral("pageTransition")).toString();
+        if (t == QStringLiteral("none") || t == QStringLiteral("fade")
+            || t == QStringLiteral("swipe") || t == QStringLiteral("curl"))
+            m_pageTransition = t;
+    }
     if (style.contains(QStringLiteral("justify")))
         m_justify = style.value(QStringLiteral("justify")).toBool(true);
 
@@ -505,11 +538,12 @@ void Backend::saveState() const {
 
     QJsonObject style;
     style.insert(QStringLiteral("fontSize"), m_fontSize);
-    style.insert(QStringLiteral("lineHeight"), m_lineHeight);
+    style.insert(QStringLiteral("lineSpacing"), m_lineSpacing);
+    style.insert(QStringLiteral("margins"), m_margins);
     style.insert(QStringLiteral("fontFamily"), m_fontFamily);
-    style.insert(QStringLiteral("maxColumnWidth"), m_maxColumnWidth);
     style.insert(QStringLiteral("paginated"), m_paginated);
     style.insert(QStringLiteral("pageColumns"), m_pageColumns);
+    style.insert(QStringLiteral("pageTransition"), m_pageTransition);
     style.insert(QStringLiteral("justify"), m_justify);
 
     QJsonObject positionsObj;

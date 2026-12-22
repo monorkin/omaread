@@ -4,6 +4,56 @@ import { Overlayer } from './foliate-js/overlayer.js'
 
 const COVER_TOKEN = 'omaread:cover'
 
+const LINE_SPACING_VALUES = {
+    tight: 1.35,
+    normal: 1.6,
+    wide: 1.9,
+}
+
+const MARGIN_PRESETS = {
+    narrow: { margin: '24px', gap: '4%', maxInlineSize: '840px' },
+    normal: { margin: '44px', gap: '7%', maxInlineSize: '700px' },
+    wide: { margin: '72px', gap: '11%', maxInlineSize: '580px' },
+}
+
+const FONT_STACKS = {
+    serif: 'Literata, "Source Serif 4", "Noto Serif", Georgia, "Liberation Serif", serif',
+    sans: 'Inter, "Noto Sans", system-ui, -apple-system, sans-serif',
+    mono: '"JetBrains Mono", "Fira Code", "Noto Sans Mono", monospace',
+    dyslexic: '"OpenDyslexic", sans-serif',
+}
+
+const OPENDYSLEXIC_FONT_FACE = `
+    @font-face {
+        font-family: "OpenDyslexic";
+        src: url("omaread://app/fonts/opendyslexic-regular.woff2") format("woff2");
+        font-weight: 400;
+        font-style: normal;
+        font-display: swap;
+    }
+    @font-face {
+        font-family: "OpenDyslexic";
+        src: url("omaread://app/fonts/opendyslexic-bold.woff2") format("woff2");
+        font-weight: 700;
+        font-style: normal;
+        font-display: swap;
+    }
+    @font-face {
+        font-family: "OpenDyslexic";
+        src: url("omaread://app/fonts/opendyslexic-italic.woff2") format("woff2");
+        font-weight: 400;
+        font-style: italic;
+        font-display: swap;
+    }
+    @font-face {
+        font-family: "OpenDyslexic";
+        src: url("omaread://app/fonts/opendyslexic-bold-italic.woff2") format("woff2");
+        font-weight: 700;
+        font-style: italic;
+        font-display: swap;
+    }
+`
+
 let backend = null
 let view = null
 let activeSearchId = 0
@@ -19,22 +69,18 @@ let currentStyle = {
     selection: '#2a2a2a',
     light: false,
     fontSize: 19,
-    lineHeight: 1.55,
+    lineSpacing: 'normal',
+    margins: 'normal',
     fontFamily: 'serif',
-    maxColumnWidth: 720,
     paginated: true,
     pageColumns: 2,
+    pageTransition: 'none',
     justify: true,
-}
-
-const FONT_STACKS = {
-    serif: 'Literata, "Source Serif 4", "Noto Serif", Georgia, "Liberation Serif", serif',
-    sans: 'Inter, "Noto Sans", system-ui, -apple-system, sans-serif',
-    mono: '"JetBrains Mono", "Fira Code", "Noto Sans Mono", monospace',
 }
 
 const coverPage = document.getElementById('cover-page')
 const coverImage = document.getElementById('cover-image')
+const curlSheet = document.getElementById('page-curl-sheet')
 const footnotePopup = document.getElementById('footnote-popup')
 const footnoteHandler = new FootnoteHandler()
 
@@ -97,6 +143,72 @@ const clearCover = () => {
     }
 }
 
+const cancelAnimations = el => {
+    if (!el?.getAnimations) return
+    for (const anim of el.getAnimations())
+        anim.cancel()
+}
+
+// Plays the selected page transition ('none', 'fade', 'swipe', 'curl') on the
+// active surface. direction is +1 for forward, -1 for backward.
+const playPageTransition = (targetEl, direction, { skipSwipe = false } = {}) => {
+    const mode = currentStyle.pageTransition || 'none'
+    if (!targetEl || mode === 'none' || !currentStyle.paginated)
+        return
+    if (mode === 'swipe' && skipSwipe)
+        return
+
+    const dir = view?.book?.dir === 'rtl' ? -direction : direction
+    cancelAnimations(targetEl)
+    cancelAnimations(curlSheet)
+
+    if (mode === 'fade') {
+        targetEl.animate(
+            [{ opacity: 0.15 }, { opacity: 1 }],
+            { duration: 180, easing: 'ease-out' },
+        )
+        return
+    }
+
+    if (mode === 'swipe') {
+        const offset = dir >= 0 ? 44 : -44
+        targetEl.animate(
+            [
+                { transform: `translateX(${offset}px)`, opacity: 0.72 },
+                { transform: 'translateX(0px)', opacity: 1 },
+            ],
+            { duration: 210, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        )
+        return
+    }
+
+    if (mode === 'curl') {
+        const origin = dir >= 0 ? 'left center' : 'right center'
+        const startAngle = dir >= 0 ? 9 : -9
+        const startX = dir >= 0 ? 18 : -18
+        targetEl.style.transformOrigin = origin
+        const pageAnim = targetEl.animate(
+            [
+                { transform: `perspective(1600px) rotateY(${startAngle}deg) translateX(${startX}px)`, opacity: 0.82 },
+                { transform: 'perspective(1600px) rotateY(0deg) translateX(0px)', opacity: 1 },
+            ],
+            { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        )
+        pageAnim.onfinish = () => { targetEl.style.transformOrigin = '' }
+        pageAnim.oncancel = () => { targetEl.style.transformOrigin = '' }
+
+        const sweepFrom = dir >= 0 ? '55%' : '-55%'
+        const sweepTo = dir >= 0 ? '-65%' : '65%'
+        curlSheet.animate(
+            [
+                { transform: `translateX(${sweepFrom}) skewX(${dir >= 0 ? -4 : 4}deg)`, opacity: 0.95 },
+                { transform: `translateX(${sweepTo}) skewX(${dir >= 0 ? -1 : 1}deg)`, opacity: 0 },
+            ],
+            { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        )
+    }
+}
+
 const reportRelocate = detail => {
     if (!detail) return
     const fraction = typeof detail.fraction === 'number' && !Number.isNaN(detail.fraction)
@@ -119,11 +231,13 @@ const reportRelocate = detail => {
     )
 }
 
-const showCoverPage = () => {
+const showCoverPage = (animate = false) => {
     if (!coverObjectUrl) return false
     closeFootnote()
     showingCover = true
     coverPage.classList.add('visible')
+    if (animate)
+        playPageTransition(coverPage, -1)
     const locationLabel = lastTotalLocations > 0 ? `0 / ${lastTotalLocations}` : '0'
     backend?.onRelocate(
         COVER_TOKEN,
@@ -136,10 +250,12 @@ const showCoverPage = () => {
     return true
 }
 
-const hideCoverPage = (notify = true) => {
+const hideCoverPage = (notify = true, animate = false) => {
     if (!showingCover) return
     showingCover = false
     coverPage.classList.remove('visible')
+    if (animate && view)
+        playPageTransition(view, 1)
     if (notify && view?.lastLocation)
         reportRelocate(view.lastLocation)
 }
@@ -159,8 +275,11 @@ const isCoverSection = (book, section) => {
 
 const buildReaderCSS = s => {
     const family = FONT_STACKS[s.fontFamily] ?? FONT_STACKS.serif
+    const lineHeight = LINE_SPACING_VALUES[s.lineSpacing] ?? LINE_SPACING_VALUES.normal
+    const fontFace = s.fontFamily === 'dyslexic' ? OPENDYSLEXIC_FONT_FACE : ''
     return `
         @namespace epub "http://www.idpf.org/2007/ops";
+        ${fontFace}
         :root {
             color-scheme: ${s.light ? 'light' : 'dark'};
         }
@@ -169,7 +288,7 @@ const buildReaderCSS = s => {
             color: ${s.foreground} !important;
             font-family: ${family} !important;
             font-size: ${s.fontSize}px !important;
-            line-height: ${s.lineHeight} !important;
+            line-height: ${lineHeight} !important;
         }
         p, li, blockquote, dd, div {
             color: inherit !important;
@@ -177,7 +296,7 @@ const buildReaderCSS = s => {
         }
         p, li, blockquote, dd {
             font-family: inherit !important;
-            line-height: ${s.lineHeight} !important;
+            line-height: ${lineHeight} !important;
             text-align: ${s.justify ? 'justify' : 'start'};
             hyphens: auto;
             -webkit-hyphens: auto;
@@ -189,6 +308,7 @@ const buildReaderCSS = s => {
         }
         h1, h2, h3, h4, h5, h6 {
             color: inherit !important;
+            font-family: inherit !important;
             line-height: 1.25 !important;
             break-after: avoid;
         }
@@ -225,18 +345,26 @@ const applyRootColors = s => {
     root.setProperty('--fg', s.foreground)
     root.setProperty('--accent', s.accent)
     root.setProperty('--selection', s.selection)
+    root.setProperty('--curl-shadow', s.light ? 'rgba(0, 0, 0, 0.16)' : 'rgba(0, 0, 0, 0.50)')
+    root.setProperty('--curl-crest', s.light ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.10)')
 }
 
 const applyViewSettings = () => {
     applyRootColors(currentStyle)
     if (!view?.renderer) return
     if (!view.isFixedLayout) {
+        const marginPreset = MARGIN_PRESETS[currentStyle.margins] ?? MARGIN_PRESETS.normal
         view.renderer.setAttribute('flow', currentStyle.paginated ? 'paginated' : 'scrolled')
+        if (currentStyle.paginated && currentStyle.pageTransition === 'swipe')
+            view.renderer.setAttribute('animated', '')
+        else
+            view.renderer.removeAttribute('animated')
         view.renderer.setAttribute('max-column-count', String(currentStyle.pageColumns === 1 ? 1 : 2))
-        view.renderer.setAttribute('max-inline-size', `${currentStyle.maxColumnWidth}px`)
+        view.renderer.setAttribute('gap', marginPreset.gap)
+        view.renderer.setAttribute('margin', marginPreset.margin)
         view.renderer.setAttribute('max-block-size', '1440px')
-        view.renderer.setAttribute('gap', '6%')
-        view.renderer.setAttribute('margin', '40px')
+        // Set max-inline-size last because paginator.js triggers render() on it.
+        view.renderer.setAttribute('max-inline-size', marginPreset.maxInlineSize)
         view.renderer.setStyles?.(buildReaderCSS(currentStyle))
     }
 }
@@ -346,12 +474,12 @@ const openBook = async (url, lastLocation) => {
 
         applyViewSettings()
         if (wantCover)
-            showCoverPage()
+            showCoverPage(false)
 
         await view.init({ lastLocation: resumeLocation, showTextStart: false })
 
         if (wantCover)
-            showCoverPage()
+            showCoverPage(false)
 
         const title = formatLanguageMap(book.metadata?.title) || ''
         const author = formatContributor(book.metadata?.author) || ''
@@ -381,7 +509,7 @@ const closeBook = () => {
     }
 }
 
-const navigate = action => {
+const navigate = async action => {
     if (!view) return
     closeFootnote()
     const isRtl = view.book?.dir === 'rtl'
@@ -391,22 +519,38 @@ const navigate = action => {
 
     if (showingCover) {
         if (normalized === 'next')
-            hideCoverPage(true)
+            hideCoverPage(true, true)
         return
     }
 
     const atBookStart = Boolean(view.renderer?.atStart)
         && (currentStyle.paginated || (view.renderer?.start ?? 0) <= 2)
     if (normalized === 'prev' && coverObjectUrl && atBookStart) {
-        showCoverPage()
+        showCoverPage(true)
         return
     }
 
-    switch (normalized) {
-        case 'next': view.next(); break
-        case 'prev': view.prev(); break
-        case 'back': view.history.back(); break
-        case 'forward': view.history.forward(); break
+    const beforeIndex = view.renderer?.getContents?.()?.[0]?.index
+    const beforeCfi = view.lastLocation?.cfi
+
+    if (normalized === 'next') {
+        if (view.renderer?.atEnd) return
+        await view.next()
+        const afterIndex = view.renderer?.getContents?.()?.[0]?.index
+        if (view.lastLocation?.cfi !== beforeCfi || afterIndex !== beforeIndex) {
+            // Within a section, foliate-paginator already animates 'swipe' natively.
+            playPageTransition(view, 1, { skipSwipe: afterIndex === beforeIndex })
+        }
+    } else if (normalized === 'prev') {
+        if (atBookStart) return
+        await view.prev()
+        const afterIndex = view.renderer?.getContents?.()?.[0]?.index
+        if (view.lastLocation?.cfi !== beforeCfi || afterIndex !== beforeIndex)
+            playPageTransition(view, -1, { skipSwipe: afterIndex === beforeIndex })
+    } else if (normalized === 'back') {
+        view.history.back()
+    } else if (normalized === 'forward') {
+        view.history.forward()
     }
 }
 
@@ -414,10 +558,10 @@ const goTo = target => {
     if (!view || !target) return
     closeFootnote()
     if (target === COVER_TOKEN) {
-        showCoverPage()
+        showCoverPage(false)
         return
     }
-    hideCoverPage(false)
+    hideCoverPage(false, false)
     view.goTo(target).catch(err => console.error(err))
 }
 
@@ -425,10 +569,10 @@ const goToFraction = frac => {
     if (!view) return
     closeFootnote()
     if (coverObjectUrl && frac <= 0.0001) {
-        showCoverPage()
+        showCoverPage(false)
         return
     }
-    hideCoverPage(false)
+    hideCoverPage(false, false)
     view.goToFraction(frac).catch(err => console.error(err))
 }
 

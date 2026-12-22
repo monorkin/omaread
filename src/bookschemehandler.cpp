@@ -54,6 +54,14 @@ QByteArray BookSchemeHandler::mimeTypeForPath(const QString &path) {
         return QByteArrayLiteral("image/svg+xml");
     if (path.endsWith(QStringLiteral(".json"), Qt::CaseInsensitive))
         return QByteArrayLiteral("application/json; charset=utf-8");
+    if (path.endsWith(QStringLiteral(".woff2"), Qt::CaseInsensitive))
+        return QByteArrayLiteral("font/woff2");
+    if (path.endsWith(QStringLiteral(".woff"), Qt::CaseInsensitive))
+        return QByteArrayLiteral("font/woff");
+    if (path.endsWith(QStringLiteral(".ttf"), Qt::CaseInsensitive))
+        return QByteArrayLiteral("font/ttf");
+    if (path.endsWith(QStringLiteral(".otf"), Qt::CaseInsensitive))
+        return QByteArrayLiteral("font/otf");
     if (path.endsWith(QStringLiteral(".epub"), Qt::CaseInsensitive))
         return QByteArrayLiteral("application/epub+zip");
     if (path.endsWith(QStringLiteral(".cbz"), Qt::CaseInsensitive))

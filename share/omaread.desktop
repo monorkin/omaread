@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Omaread
+Comment=Fast, keyboard-first e-book reader
+Comment[da]=Hurtig, tastaturdrevet e-bogslæser
+Exec=omaread %U
+Icon=omaread
+Terminal=false
+Categories=Office;Viewer;Qt;
+MimeType=application/epub+zip;application/x-mobipocket-ebook;application/vnd.amazon.mobi8-ebook;application/x-fictionbook+xml;application/vnd.comicbook+zip;
+StartupNotify=true

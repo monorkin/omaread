@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Omaread</title>
+<style>
+    :root {
+        --bg: #121212;
+        --fg: #e5e5e5;
+        --accent: #ffd60a;
+        --selection: #2a2a2a;
+    }
+    html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--fg);
+        user-select: text;
+    }
+    foliate-view {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+    #footnote-popup {
+        position: fixed;
+        left: 50%;
+        bottom: 24px;
+        transform: translateX(-50%);
+        max-width: min(620px, calc(100vw - 48px));
+        max-height: 40vh;
+        overflow-y: auto;
+        padding: 16px 20px;
+        background: var(--bg);
+        color: var(--fg);
+        border: 1px solid var(--selection);
+        border-radius: 6px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+        font-family: Georgia, serif;
+        font-size: 15px;
+        line-height: 1.5;
+        z-index: 20;
+        display: none;
+    }
+    #footnote-popup.open {
+        display: block;
+    }
+    #footnote-popup a {
+        color: var(--accent);
+    }
+</style>
+<script src="omaread://app/qwebchannel.js"></script>
+</head>
+<body>
+<div id="footnote-popup" role="dialog" aria-label="Footnote"></div>
+<script type="module" src="omaread://app/omaread-bridge.js"></script>
+</body>
+</html>

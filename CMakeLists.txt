@@ -12,8 +12,6 @@ endif()
 find_package(Qt6 REQUIRED COMPONENTS
   Core Gui Network Qml Quick QuickControls2 DBus WebEngineCore WebEngineQuick WebChannel Test)
 
-# Everything but main.cpp, shared by the app and the tests, so each source
-# compiles once and a new file in src/ needs no line here.
 file(GLOB omaread_sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
 list(REMOVE_ITEM omaread_sources ${CMAKE_SOURCE_DIR}/src/main.cpp)
 add_library(omaread_core STATIC ${omaread_sources})
@@ -26,15 +24,12 @@ target_compile_options(omaread_core PUBLIC -Wall -Wextra)
 add_executable(omaread src/main.cpp src/resources.qrc)
 target_link_libraries(omaread PRIVATE omaread_core)
 
-# The tests load the real Main.qml, so they carry the resources too.
 enable_testing()
 add_executable(omaread_tests tests/omaread_tests.cpp src/resources.qrc)
 target_link_libraries(omaread_tests PRIVATE omaread_core Qt6::Test)
 add_test(NAME omaread_tests COMMAND omaread_tests)
 set_tests_properties(omaread_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 
-# `cmake --install build --prefix ~/.local` puts the app in the launcher
-# before it is packaged; a package installs the same files under /usr.
 include(GNUInstallDirs)
 install(TARGETS omaread RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES share/omaread.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)

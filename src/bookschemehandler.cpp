@@ -14,9 +14,7 @@ BookSchemeHandler::BookSchemeHandler(QObject *parent) : QWebEngineUrlSchemeHandl
 void BookSchemeHandler::registerScheme() {
     QWebEngineUrlScheme scheme("omaread");
     scheme.setSyntax(QWebEngineUrlScheme::Syntax::Host);
-    // Deliberately omit LocalScheme: Chromium treats LocalScheme origins as
-    // opaque for blob: iframes, which breaks foliate-js's same-origin section
-    // documents. Keeping everything under omaread://app gives one secure origin.
+
     scheme.setFlags(QWebEngineUrlScheme::SecureScheme
                     | QWebEngineUrlScheme::CorsEnabled
                     | QWebEngineUrlScheme::FetchApiAllowed);

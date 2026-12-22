@@ -131,7 +131,6 @@ public:
     Q_INVOKABLE void dismissError();
     Q_INVOKABLE QString previewFontFamily(const QString &key) const;
 
-    // Slots invoked by the bundled reader over QWebChannel.
     Q_INVOKABLE void onReaderReady();
     Q_INVOKABLE void onBookLoaded(const QString &title, const QString &author, const QString &tocJson);
     Q_INVOKABLE void onRelocate(const QString &cfi, double fraction, const QString &chapterLabel,

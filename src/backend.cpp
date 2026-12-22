@@ -51,7 +51,7 @@ void sortHighlightsInBookOrder(QVariantList &list) {
              < mb.value(QStringLiteral("createdAt")).toLongLong();
     });
 }
-} // namespace
+}
 
 Backend::Backend(BookSchemeHandler *schemeHandler, FilePicker *filePicker,
                  const QString &statePath, QObject *parent)
@@ -292,7 +292,6 @@ bool Backend::openDroppedData(const QList<QUrl> &urls, const QString &uriList,
     if (candidates.isEmpty())
         return false;
 
-    // Prefer the first supported book if several files were dropped at once.
     for (const QString &candidate : candidates) {
         const QString local = normalizeLocalPath(candidate);
         if (isSupportedBookPath(local))

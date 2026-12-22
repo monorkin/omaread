@@ -133,9 +133,6 @@ const normalizeHighlightRects = (rawRects, vertical) => {
     }
     if (filtered.length <= 1) return filtered
 
-    // Drop any container/block rect that strictly encloses another rect
-    // (Chromium's Range.getClientRects includes full <p> block boxes on
-    // multi-paragraph selections alongside the inner text line rects).
     const leaf = filtered.filter((a, i) => {
         const areaA = a.width * a.height
         for (let j = 0; j < filtered.length; j++) {
@@ -151,8 +148,6 @@ const normalizeHighlightRects = (rawRects, vertical) => {
         return true
     })
 
-    // Merge touching/overlapping inline rects on the same line so books that
-    // wrap sentences in <span>s draw one seamless highlight per line.
     const sorted = leaf.slice().sort((a, b) =>
         vertical
             ? (Math.abs(a.left - b.left) > 3 ? a.left - b.left : a.top - b.top)
@@ -232,8 +227,7 @@ const drawHighlight = (rects, options = {}) => {
     const cleanRects = normalizeHighlightRects(collectTextRects(options.range, rects), vertical)
 
     const root = createSVG('g')
-    // Apply opacity at the <g> level so touching/overlapping line rects
-    // composite as one flat layer and never double-blend.
+
     const fillGroup = createSVG('g')
     fillGroup.setAttribute('fill', color)
     fillGroup.setAttribute('opacity', fillOpacity)
@@ -309,8 +303,7 @@ const rangeToViewportBox = (range, doc) => {
         if (r.right > maxR) maxR = r.right
         if (r.bottom > maxB) maxB = r.bottom
     }
-    // If a selection spans both columns of a two-page spread, anchor cleanly
-    // to its first visible line instead of floating over the empty gutter.
+
     if (maxR - minL > vw * 0.55) {
         const first = list[0]
         return {
@@ -472,9 +465,6 @@ const clearCover = () => {
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-// Runs a page mutation inside Chromium's View Transitions API so the old page
-// snapshot stays frozen until the new page (or new chapter) finishes rendering,
-// then animates between the real old and new GPU textures with zero flicker.
 const runWithTransition = async (direction, mutate) => {
     const mode = currentStyle.pageTransition || 'none'
     if (mode === 'none' || !currentStyle.paginated || typeof document.startViewTransition !== 'function') {
@@ -493,15 +483,12 @@ const runWithTransition = async (direction, mutate) => {
     document.documentElement.dataset.dir = visualForward ? 'forward' : 'backward'
     document.documentElement.dataset.spread = isTwoPageSpread ? '2' : '1'
     if (mode === 'curl') {
-        // Match the curl-crease skew angle to the 12% horizontal clip-path diagonal.
+
         const angleRad = Math.atan((0.12 * window.innerWidth) / Math.max(1, window.innerHeight))
         const angleDeg = (angleRad * 180 / Math.PI) * (visualForward ? -1 : 1)
         document.documentElement.style.setProperty('--curl-angle', `${angleDeg.toFixed(2)}deg`)
     }
 
-    // Never await requestAnimationFrame inside startViewTransition's callback:
-    // Chromium freezes frame rendering until the callback resolves, which would
-    // stall the transition until Chromium's timeout.
     const transition = document.startViewTransition(async () => {
         suppressingRelocate = true
         try {
@@ -524,9 +511,6 @@ const runWithTransition = async (direction, mutate) => {
     await transition.updateCallbackDone.catch(() => {})
 }
 
-// Turns one page via foliate-paginator and resolves as soon as the destination
-// page (including a newly loaded chapter) has rendered—without waiting for
-// paginator.js's trailing 100ms throttle delay.
 const turnPaginatorPage = direction => {
     const renderer = view?.renderer
     if (!renderer) return Promise.resolve()
@@ -550,8 +534,7 @@ const turnPaginatorPage = direction => {
                 finish()
                 return
             }
-            // Crossing a chapter boundary first emits a transient 'page' relocate
-            // on the old section's blank margin; wait for the new section's render.
+
             if (detail?.index !== beforeIndex)
                 delay(16).then(finish)
         }
@@ -710,14 +693,13 @@ const applyViewSettings = () => {
     if (!view.isFixedLayout) {
         const marginPreset = MARGIN_PRESETS[currentStyle.margins] ?? MARGIN_PRESETS.normal
         view.renderer.setAttribute('flow', currentStyle.paginated ? 'paginated' : 'scrolled')
-        // Keep foliate-paginator's internal scroll animation off: View
-        // Transitions animate both intra-chapter and inter-chapter turns cleanly.
+
         view.renderer.removeAttribute('animated')
         view.renderer.setAttribute('max-column-count', String(currentStyle.pageColumns === 1 ? 1 : 2))
         view.renderer.setAttribute('gap', marginPreset.gap)
         view.renderer.setAttribute('margin', marginPreset.margin)
         view.renderer.setAttribute('max-block-size', '1440px')
-        // Set max-inline-size last because paginator.js triggers render() on it.
+
         view.renderer.setAttribute('max-inline-size', marginPreset.maxInlineSize)
         view.renderer.setStyles?.(buildReaderCSS(currentStyle))
     }
@@ -800,8 +782,7 @@ const openBook = async (url, lastLocation, initialHighlightsJson) => {
         if (coverBlob) {
             coverObjectUrl = URL.createObjectURL(coverBlob)
             coverImage.src = coverObjectUrl
-            // Skip a duplicate cover page in the spine when we render the
-            // dedicated full-bleed cover as page 0.
+
             if (book.sections?.length > 1 && isCoverSection(book, book.sections[0]))
                 book.sections[0].linear = 'no'
         }

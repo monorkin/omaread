@@ -63,8 +63,7 @@
         pointer-events: none;
         opacity: 0;
     }
-    /* Promote curl helper layers into Chromium's view-transition top layer
-       only while a curl transition is active. */
+
     html[data-transition="curl"] #curl-crease {
         view-transition-name: curl-crease;
         opacity: 1;
@@ -73,8 +72,7 @@
         width: 128px;
         height: 124vh;
     }
-    /* Forward curl: opaque curled-back leaf sits dead on the 50% seam,
-       casting a soft shadow onto the newly revealed page to its right. */
+
     html[data-transition="curl"][data-dir="forward"] #curl-crease {
         background: linear-gradient(
             90deg,
@@ -144,7 +142,6 @@
         color: var(--accent);
     }
 
-    /* Native GPU View Transitions between exact old/new page snapshots */
     ::view-transition {
         background: var(--bg);
     }
@@ -165,7 +162,6 @@
         background: var(--bg);
     }
 
-    /* Fade: true cross-dissolve between old and new page */
     html[data-transition="fade"]::view-transition-old(root) {
         animation: omaread-fade-out 180ms ease-out both;
     }
@@ -181,7 +177,6 @@
         to   { opacity: 1; }
     }
 
-    /* Swipe: smooth side-by-side slide for both pages and chapter boundaries */
     html[data-transition="swipe"][data-dir="forward"]::view-transition-old(root) {
         animation: omaread-slide-out-left 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
@@ -211,10 +206,6 @@
         to   { transform: translateX(0); }
     }
 
-    /* Curl: ::view-transition-old(root) stays full underneath while
-       ::view-transition-new(root) reveals along a diagonal edge, with
-       curl-crease moving on the exact same 2-keyframe easing curve so the
-       paper curl stays pixel-locked to the reveal seam at every frame. */
     html[data-transition="curl"]::view-transition-old(root) {
         animation: none;
     }
@@ -247,7 +238,6 @@
         100% { opacity: 0; }
     }
 
-    /* Forward curl: bottom-right corner lifts first and rolls to top-left. */
     html[data-transition="curl"][data-dir="forward"]::view-transition-new(root) {
         animation: omaread-curl-reveal-forward 360ms cubic-bezier(0.32, 0.08, 0.24, 1) both;
     }
@@ -263,7 +253,6 @@
         to   { transform: translate(calc(-6vw - 64px), -12vh) skewX(var(--curl-angle)); }
     }
 
-    /* Backward curl: bottom-left corner lifts and rolls to top-right. */
     html[data-transition="curl"][data-dir="backward"]::view-transition-new(root) {
         animation: omaread-curl-reveal-backward 360ms cubic-bezier(0.32, 0.08, 0.24, 1) both;
     }

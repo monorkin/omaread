@@ -1,4 +1,3 @@
-// Adapted from Omacut (https://github.com/omacom/omacut), MIT License.
 #pragma once
 
 #include <QVariantMap>
@@ -22,12 +21,12 @@ private slots:
 private:
     bool connectToRequestPath(const QString &path);
     void clearPending();
-    // Best-effort Close of the pending portal request, if there is one.
+
     void closePendingRequest();
 
     QString m_pendingPath;
     bool m_pending = false;
-    // Bumped per request, so a late reply for a replaced request is ignored.
+
     int m_pendingGeneration = 0;
     QDBusPendingCallWatcher *m_pendingWatcher = nullptr;
 };

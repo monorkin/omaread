@@ -1,5 +1,3 @@
-// omaread — fast, keyboard-first e-book reader for Omarchy.
-
 #include <QCommandLineParser>
 #include <QGuiApplication>
 #include <QIcon>
@@ -20,16 +18,12 @@
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
-    // Under Qt's offscreen platform (used by `omarchy agent look app`), there
-    // is no display surface for Chromium's GPU compositor; disable GPU only
-    // there so real Wayland sessions keep hardware acceleration.
+
     if (qEnvironmentVariable("QT_QPA_PLATFORM") == QLatin1String("offscreen")
         && !qEnvironmentVariableIsSet("QTWEBENGINE_CHROMIUM_FLAGS")) {
         qputenv("QTWEBENGINE_CHROMIUM_FLAGS", QByteArrayLiteral("--disable-gpu"));
     }
 
-    // Register the custom omaread:// scheme and initialize WebEngine before
-    // constructing QGuiApplication, as Qt WebEngine requires.
     BookSchemeHandler::registerScheme();
     QtWebEngineQuick::initialize();
 
@@ -37,8 +31,6 @@ int main(int argc, char *argv[]) {
     app.setApplicationName(QStringLiteral("omaread"));
     app.setApplicationVersion(QStringLiteral("0.1.0"));
 
-    // Matches the window to omaread.desktop, so the compositor (Wayland app_id)
-    // and the launcher pick up the installed icon.
     app.setDesktopFileName(QStringLiteral("omaread"));
     app.setWindowIcon(QIcon::fromTheme(QStringLiteral("omaread"), QIcon(QStringLiteral(":/omaread.svg"))));
 
@@ -77,10 +69,6 @@ int main(int argc, char *argv[]) {
     if (!args.isEmpty())
         backend.openFile(args.first());
 
-    // `omarchy agent look app` runs the app offscreen with these set, to see
-    // the window without a display: size it to OMARCHY_LOOK_SIZE when given,
-    // press the keys in OMARCHY_LOOK_KEYS through the window's Shortcuts,
-    // save it once it has settled, and quit.
     if (const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT"); !shot.isEmpty()) {
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
         if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()); window && size.size() == 2)

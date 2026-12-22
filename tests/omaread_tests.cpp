@@ -32,9 +32,6 @@ int lines(const QString &path) {
     return file.open(QIODevice::ReadOnly) ? file.readAll().count('\n') : 0;
 }
 
-// The window's item with this objectName. What a Repeater, ListView or Loader
-// makes isn't a QObject child of the window, so findChild never finds it; walk
-// the items instead. Popups aren't items: find those with findChild.
 QQuickItem *item(QQuickItem *from, const QString &name) {
     for (auto *child : from->childItems()) {
         if (child->objectName() == name)
@@ -45,7 +42,6 @@ QQuickItem *item(QQuickItem *from, const QString &name) {
     return nullptr;
 }
 
-// A hyprctl that answers with response.json beside it and counts its calls.
 QString fakeHyprctl(const QString &directory) {
     const QString command = directory + "/hyprctl";
     write(command, "#!/bin/bash\necho >> '" + directory.toUtf8() + "/calls'\ncat '" + directory.toUtf8()
@@ -59,7 +55,6 @@ QJsonObject readCatalog(const QString &path) {
     return file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object() : QJsonObject();
 }
 
-// The placeholders in a text, sorted: %1 to %99, and the count (%n, %Ln).
 QStringList placeholders(const QString &text) {
     static const QRegularExpression placeholder("%L?(?:[1-9][0-9]?|n)");
     QStringList found;
@@ -69,10 +64,6 @@ QStringList placeholders(const QString &text) {
     return found;
 }
 
-// Every text the sources hand to qsTr() or tr(), and whether a call passes it
-// a count. It walks the code a token at a time, so a string never hides a
-// comment or the other way round, C++'s adjacent literals join, and QML's
-// single quotes count. A text that isn't a literal can't be in a catalog.
 QMap<QString, bool> translatables(const QString &folder, QStringList *problems) {
     QMap<QString, bool> found;
     for (const QFileInfo &info : QDir(folder).entryInfoList({"*.qml", "*.js", "*.cpp", "*.h"}, QDir::Files)) {
@@ -163,6 +154,188 @@ QMap<QString, bool> translatables(const QString &folder, QStringList *problems) 
     return found;
 }
 
+QStringList findCStyleComments(const QString &code, bool allowTemplateAndRegex) {
+    QStringList violations;
+    static const QSet<QString> regexPrevWords = {
+        "return", "case", "throw", "typeof", "void", "delete",
+        "in", "of", "new", "else", "do", "yield", "await"
+    };
+    const QString regexPrevChars = QStringLiteral("([{:;,=!?&|+-*~%^<>");
+    QChar prevSig;
+    QString prevWord;
+    int line = 1;
+    qsizetype i = 0;
+    const qsizetype n = code.size();
+
+    while (i < n) {
+        const QChar c = code[i];
+        if (c == '\n') {
+            ++line;
+            ++i;
+            continue;
+        }
+        if (!allowTemplateAndRegex && c == 'R' && i + 1 < n && code[i + 1] == '"') {
+            qsizetype j = i + 2;
+            while (j < n && code[j] != '(')
+                ++j;
+            if (j < n) {
+                const QString endSeq = ")" + code.mid(i + 2, j - (i + 2)) + "\"";
+                const qsizetype k = code.indexOf(endSeq, j + 1);
+                if (k >= 0) {
+                    const qsizetype end = k + endSeq.size();
+                    line += code.mid(i, end - i).count('\n');
+                    i = end;
+                    prevSig = '"';
+                    prevWord.clear();
+                    continue;
+                }
+            }
+        }
+        if (allowTemplateAndRegex && c == '`') {
+            ++i;
+            while (i < n) {
+                if (code[i] == '\\') {
+                    if (i + 1 < n && code[i + 1] == '\n')
+                        ++line;
+                    i += 2;
+                } else if (code[i] == '`') {
+                    ++i;
+                    break;
+                } else {
+                    if (code[i] == '\n')
+                        ++line;
+                    ++i;
+                }
+            }
+            prevSig = '`';
+            prevWord.clear();
+            continue;
+        }
+        if (c == '"' || c == '\'') {
+            const QChar q = c;
+            ++i;
+            while (i < n) {
+                if (code[i] == '\\') {
+                    if (i + 1 < n && code[i + 1] == '\n')
+                        ++line;
+                    i += 2;
+                } else if (code[i] == q) {
+                    ++i;
+                    break;
+                } else {
+                    if (code[i] == '\n')
+                        ++line;
+                    ++i;
+                }
+            }
+            prevSig = q;
+            prevWord.clear();
+            continue;
+        }
+        if (c == '/' && i + 1 < n && (code[i + 1] == '/' || code[i + 1] == '*')) {
+            violations << QString::number(line);
+            if (code[i + 1] == '/') {
+                const qsizetype nl = code.indexOf('\n', i);
+                i = nl < 0 ? n : nl;
+            } else {
+                const qsizetype end = code.indexOf("*/", i + 2);
+                const qsizetype next = end < 0 ? n : end + 2;
+                line += code.mid(i, next - i).count('\n');
+                i = next;
+            }
+            continue;
+        }
+        if (allowTemplateAndRegex && c == '/'
+            && (prevSig.isNull() || regexPrevChars.contains(prevSig) || regexPrevWords.contains(prevWord))) {
+            ++i;
+            bool inClass = false;
+            while (i < n && code[i] != '\n') {
+                if (code[i] == '\\') {
+                    i += 2;
+                    continue;
+                }
+                if (code[i] == '[')
+                    inClass = true;
+                else if (code[i] == ']')
+                    inClass = false;
+                else if (code[i] == '/' && !inClass) {
+                    ++i;
+                    while (i < n && code[i].isLetter())
+                        ++i;
+                    break;
+                }
+                ++i;
+            }
+            prevSig = '/';
+            prevWord.clear();
+            continue;
+        }
+        if (c.isLetterOrNumber() || c == '_' || c == '$') {
+            const qsizetype start = i;
+            while (i < n && (code[i].isLetterOrNumber() || code[i] == '_' || code[i] == '$'))
+                ++i;
+            prevWord = code.mid(start, i - start);
+            prevSig = prevWord.back();
+            continue;
+        }
+        if (!c.isSpace()) {
+            prevSig = c;
+            prevWord.clear();
+        }
+        ++i;
+    }
+    return violations;
+}
+
+QStringList findHtmlComments(const QString &code) {
+    QStringList violations;
+    static const QRegularExpression htmlComment("<!--");
+    for (auto it = htmlComment.globalMatch(code); it.hasNext();) {
+        const qsizetype pos = it.next().capturedStart();
+        violations << QString::number(code.left(pos).count('\n') + 1);
+    }
+    static const QRegularExpression styleBlock("<style>([\\s\\S]*?)</style>");
+    for (auto it = styleBlock.globalMatch(code); it.hasNext();) {
+        const auto m = it.next();
+        const int baseLine = code.left(m.capturedStart(1)).count('\n');
+        const QString css = m.captured(1);
+        qsizetype pos = 0;
+        while ((pos = css.indexOf("/*", pos)) >= 0) {
+            violations << QString::number(baseLine + css.left(pos).count('\n') + 1);
+            pos += 2;
+        }
+    }
+    return violations;
+}
+
+QStringList findHashComments(const QString &code, bool allowShebang) {
+    QStringList violations;
+    const QStringList rows = code.split('\n');
+    for (int idx = 0; idx < rows.size(); ++idx) {
+        const QString &row = rows[idx];
+        if (allowShebang && idx == 0 && row.startsWith("#!"))
+            continue;
+        bool inSq = false;
+        bool inDq = false;
+        for (qsizetype i = 0; i < row.size(); ++i) {
+            const QChar ch = row[i];
+            if (ch == '\\' && (inSq || inDq)) {
+                ++i;
+                continue;
+            }
+            if (ch == '\'' && !inDq) {
+                inSq = !inSq;
+            } else if (ch == '"' && !inSq) {
+                inDq = !inDq;
+            } else if (ch == '#' && !inSq && !inDq && (i == 0 || row[i - 1].isSpace())) {
+                violations << QString::number(idx + 1);
+                break;
+            }
+        }
+    }
+    return violations;
+}
+
 class FakeFilePicker : public FilePicker {
     Q_OBJECT
 public:
@@ -177,7 +350,7 @@ public:
     }
 };
 
-} // namespace
+}
 
 class OmareadTests : public QObject {
     Q_OBJECT
@@ -271,7 +444,6 @@ private slots:
             QVERIFY(!backend.paginated());
         }
 
-        // Reopen in a fresh Backend instance and verify position, bookmarks, and style survived.
         Backend restored(&schemeHandler, nullptr, statePath);
         QCOMPARE(restored.fontSize(), 21);
         QCOMPARE(restored.lineSpacing(), QString("wide"));
@@ -281,7 +453,6 @@ private slots:
         QCOMPARE(restored.pageColumns(), 1);
         QVERIFY(!restored.paginated());
 
-        // Cycle font family visits serif -> sans -> mono -> dyslexic -> serif.
         restored.cycleFontFamily();
         QCOMPARE(restored.fontFamily(), QString("serif"));
         restored.cycleFontFamily();
@@ -314,7 +485,6 @@ private slots:
             QVERIFY(backend.openFile(bookPath));
             backend.onBookLoaded("Meditations", "Marcus Aurelius", "[]");
 
-            // Add a later highlight first, then an earlier one; list sorts by book progress.
             const QString cfi2 = backend.addHighlight("epubcfi(/6/6!/4/2,/1:0,/1:20)",
                                                       "The obstacle is the way.",
                                                       "blue", "Re-read this.", "Book V", 0.55);
@@ -336,7 +506,6 @@ private slots:
             QVERIFY(backend.highlightsJson().contains("Core stoic principle"));
         }
 
-        // Reopen and verify highlights, notes, order, and last-used color survived.
         Backend restored(nullptr, nullptr, statePath);
         restored.setStubReader(true);
         QCOMPARE(restored.highlightColor(), QString("pink"));
@@ -362,11 +531,9 @@ private slots:
         Backend backend(nullptr, nullptr, dir.filePath("state.json"));
         backend.setStubReader(true);
 
-        // When multiple files are dropped, prefer the supported e-book.
         QVERIFY(backend.openDroppedData({QUrl::fromLocalFile(notePath), QUrl::fromLocalFile(bookPath)}, {}, {}));
         QCOMPARE(backend.bookPath(), bookPath);
 
-        // Wayland file managers may deliver text/uri-list or plain text file:// URIs.
         Backend fromUriList(nullptr, nullptr, dir.filePath("state2.json"));
         fromUriList.setStubReader(true);
         const QString uriList = QStringLiteral("# comment\r\n") + QUrl::fromLocalFile(bookPath).toString() + "\r\n";
@@ -582,13 +749,11 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
 
-        // Empty state keeps an Open Book button whose caption reads on the accent.
         auto *openBtn = item(window->contentItem(), "openButton");
         QVERIFY(openBtn);
         QCOMPARE(openBtn->property("contentItem").value<QQuickItem *>()->property("color").value<QColor>(),
                  theme.accentForeground());
 
-        // Bare O does not trigger the picker; Ctrl+O opens a book.
         QTest::keyClick(window, Qt::Key_O);
         QVERIFY(!backend.hasBook());
         QTest::keyClick(window, Qt::Key_O, Qt::ControlModifier);
@@ -602,13 +767,11 @@ private slots:
         QVERIFY(stubTitle);
         QCOMPARE(stubTitle->property("text").toString(), QString("Moby-Dick"));
 
-        // Space triggers next page navigation.
         QSignalSpy navSpy(&backend, &Backend::readerNavigate);
         QTest::keyClick(window, Qt::Key_Space);
         QCOMPARE(navSpy.count(), 1);
         QCOMPARE(navSpy.first().first().toString(), QString("next"));
 
-        // T opens the contents sidebar, Escape closes it.
         auto *sidebar = item(window->contentItem(), "sidebar");
         QVERIFY(sidebar);
         QVERIFY(!sidebar->isVisible());
@@ -617,7 +780,6 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!sidebar->isVisible());
 
-        // A opens reading appearance popup, clicking font buttons updates fontFamily, Escape closes it.
         auto *typePopup = window->findChild<QObject *>("typographyPopup");
         QVERIFY(typePopup);
         QTest::keyClick(window, Qt::Key_A);
@@ -635,14 +797,12 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!typePopup->property("visible").toBool());
 
-        // = / - adjust font size and C switches between 1 and 2 pages while reading.
         const int beforeSize = backend.fontSize();
         QTest::keyClick(window, Qt::Key_Equal);
         QCOMPARE(backend.fontSize(), beforeSize + 2);
         QTest::keyClick(window, Qt::Key_Minus);
         QCOMPARE(backend.fontSize(), beforeSize);
-        // B toggles bookmark and shows the on-page ribbon in the center (2-page)
-        // or on the side (1-page).
+
         auto *ribbon = item(window->contentItem(), "pageBookmarkRibbon");
         QVERIFY(ribbon);
         QVERIFY(!ribbon->isVisible());
@@ -659,15 +819,12 @@ private slots:
         QTest::keyClick(window, Qt::Key_B);
         QTRY_VERIFY(!ribbon->isVisible());
 
-        // N opens the Highlights sidebar tab, Escape closes it.
         QTest::keyClick(window, Qt::Key_N);
         QTRY_VERIFY(sidebar->isVisible());
         QCOMPARE(window->property("sidebarTab").toInt(), 2);
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!sidebar->isVisible());
 
-        // Selecting text shows the floating selection bar; clicking Note creates a
-        // highlight and opens the note popover where edits save on close and can be deleted.
         auto *selectionPopover = item(window->contentItem(), "selectionPopover");
         QVERIFY(selectionPopover);
         QVERIFY(!selectionPopover->isVisible());
@@ -700,7 +857,6 @@ private slots:
         QCOMPARE(savedHl.value("color").toString(), QString("blue"));
         QCOMPARE(savedHl.value("note").toString(), QString("Iconic opening line"));
 
-        // Highlights search filters live across quote text, notes, and chapter names.
         backend.addHighlight("epubcfi(/6/2!/4/4,/1:0,/1:18)", "The sea was calm.",
                              "green", "Weather motif", "The Carpet-Bag", 0.30);
         auto *hlSearch = item(window->contentItem(), "highlightSearchField");
@@ -718,7 +874,6 @@ private slots:
         QCOMPARE(hlList->property("count").toInt(), 2);
         backend.removeHighlight("epubcfi(/6/2!/4/4,/1:0,/1:18)");
 
-        // Reopening the highlight and clicking delete removes it cleanly.
         backend.onHighlightActivated("epubcfi(/6/2!/4/2,/1:0,/1:15)", 220, 260, 140, 22);
         QTRY_VERIFY(notePopover->property("opened").toBool());
         auto *deleteBtn = item(noteContent, "deleteHighlightButton");
@@ -727,7 +882,6 @@ private slots:
         QTRY_VERIFY(!notePopover->property("visible").toBool());
         QCOMPARE(backend.highlights().size(), 0);
 
-        // ? opens shortcuts overlay, Escape closes it without leaving the book.
         auto *help = window->findChild<QObject *>("help");
         QVERIFY(help);
         QTest::keyClick(window, '?');
@@ -738,6 +892,40 @@ private slots:
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
+    }
+
+    void noCommentsInCodebase() {
+        const QDir root(QFileInfo(QFINDTESTDATA("../CMakeLists.txt")).absolutePath());
+        QStringList targets = {
+            "CMakeLists.txt",
+            "bin/build",
+            "bin/test",
+            ".github/workflows/test.yml",
+            "src/web/omaread-bridge.js",
+            "src/web/reader.html",
+            "tests/omaread_tests.cpp",
+        };
+        for (const QFileInfo &info : QDir(root.filePath("src")).entryInfoList({"*.cpp", "*.h", "*.qml"}, QDir::Files))
+            targets << "src/" + info.fileName();
+
+        QStringList problems;
+        for (const QString &rel : targets) {
+            QFile file(root.filePath(rel));
+            QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable("Cannot read " + rel));
+            const QString code = QString::fromUtf8(file.readAll());
+            QStringList found;
+            if (rel.endsWith(".cpp") || rel.endsWith(".h"))
+                found = findCStyleComments(code, false);
+            else if (rel.endsWith(".qml") || rel.endsWith(".js"))
+                found = findCStyleComments(code, true);
+            else if (rel.endsWith(".html"))
+                found = findHtmlComments(code);
+            else
+                found = findHashComments(code, rel.startsWith("bin/"));
+            for (const QString &lineNum : found)
+                problems << rel + ":" + lineNum;
+        }
+        QVERIFY2(problems.isEmpty(), qPrintable("Comments are forbidden in codebase:\n" + problems.join('\n')));
     }
 };
 

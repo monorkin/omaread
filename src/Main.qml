@@ -24,11 +24,10 @@ ApplicationWindow {
         id: dyslexicFont
         source: "qrc:/web/fonts/opendyslexic-regular.ttf"
     }
-    // Keep WebEngine uninitialized until a book is opened so launching without
-    // a file is instant; once loaded, keep it warm across books.
+
     property bool readerEverOpened: false
     property bool sidebarOpen: false
-    // 0 = Contents, 1 = Bookmarks, 2 = Highlights, 3 = Search
+
     property int sidebarTab: 0
     property string lastBookPath: ""
     readonly property bool typing: searchField.activeFocus || highlightSearchField.activeFocus || noteField.activeFocus
@@ -200,14 +199,12 @@ ApplicationWindow {
         }
     }
 
-    // Global & reader shortcuts (disabled while typing in search).
     Shortcut { sequence: "?"; enabled: !win.typing; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "Q"; enabled: !win.typing; onActivated: Qt.quit() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
     Shortcut { sequence: "Ctrl+O"; onActivated: backend.pickBook() }
     Shortcut { sequence: "Escape"; enabled: !win.typing; onActivated: win.handleEscape() }
 
-    // Reader navigation and controls.
     Shortcut { sequence: "Space"; enabled: !win.typing && backend.hasBook; onActivated: backend.nextPage() }
     Shortcut { sequence: "Shift+Space"; enabled: !win.typing && backend.hasBook; onActivated: backend.prevPage() }
     Shortcut { sequence: "Right"; enabled: !win.typing && backend.hasBook; onActivated: backend.goRight() }
@@ -238,8 +235,6 @@ ApplicationWindow {
     Shortcut { sequence: "M"; enabled: !win.typing && backend.hasBook; onActivated: backend.togglePaginated() }
     Shortcut { sequence: "C"; enabled: !win.typing && backend.hasBook && backend.paginated; onActivated: backend.togglePageColumns() }
 
-    // Right-to-left languages mirror the window; the Translator sets the
-    // application's layout direction.
     Item {
         anchors.fill: parent
         LayoutMirroring.enabled: win.rightToLeft
@@ -249,7 +244,6 @@ ApplicationWindow {
             anchors.fill: parent
             spacing: 0
 
-            // Top bar: quiet reading chrome.
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 48
@@ -373,7 +367,6 @@ ApplicationWindow {
                 }
             }
 
-            // Inline error banner when a file cannot be opened.
             Rectangle {
                 id: errorBanner
                 objectName: "errorBanner"
@@ -410,13 +403,11 @@ ApplicationWindow {
                 }
             }
 
-            // Main content area: 0 = Empty state, 1 = Reader.
             StackLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 currentIndex: backend.hasBook ? 1 : 0
 
-                // Page 0: Empty state when launched without a file.
                 Item {
                     id: emptyPage
                     objectName: "emptyPage"
@@ -472,7 +463,6 @@ ApplicationWindow {
                     }
                 }
 
-                // Page 1: Active reader view + collapsible sidebar + bottom progress bar.
                 Item {
                     id: readerPage
                     objectName: "readerPage"
@@ -481,7 +471,6 @@ ApplicationWindow {
                         anchors.fill: parent
                         spacing: 0
 
-                        // Collapsible left sidebar: Contents, Bookmarks, Highlights, Search.
                         Rectangle {
                             id: sidebar
                             objectName: "sidebar"
@@ -583,7 +572,6 @@ ApplicationWindow {
                                     Layout.fillHeight: true
                                     currentIndex: win.sidebarTab
 
-                                    // Tab 0: Table of Contents.
                                     Item {
                                         ListView {
                                             id: tocList
@@ -626,7 +614,6 @@ ApplicationWindow {
                                         }
                                     }
 
-                                    // Tab 1: Bookmarks.
                                     Item {
                                         ListView {
                                             id: bookmarkList
@@ -682,7 +669,6 @@ ApplicationWindow {
                                         }
                                     }
 
-                                    // Tab 2: Highlights & Notes.
                                     Item {
                                         id: highlightsTab
 
@@ -790,7 +776,6 @@ ApplicationWindow {
                                                 border.color: win.borderColor
                                                 border.width: 1
 
-                                                // Left color bar matching the highlight swatch.
                                                 Rectangle {
                                                     anchors.left: parent.left
                                                     anchors.top: parent.top
@@ -934,7 +919,6 @@ ApplicationWindow {
                                         }
                                     }
 
-                                    // Tab 3: Search.
                                     Item {
                                         ColumnLayout {
                                             anchors.fill: parent
@@ -1040,7 +1024,6 @@ ApplicationWindow {
                             }
                         }
 
-                        // Book canvas + subtle footer progress scrubber.
                         ColumnLayout {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
@@ -1062,8 +1045,6 @@ ApplicationWindow {
                                     source: "qrc:/ReaderSurface.qml"
                                 }
 
-                                // On-page bookmark ribbon: hangs down the center gutter
-                                // in two-page mode, or along the outer edge in single-page mode.
                                 Canvas {
                                     id: pageBookmarkRibbon
                                     objectName: "pageBookmarkRibbon"
@@ -1093,7 +1074,6 @@ ApplicationWindow {
                                         ctx.closePath()
                                         ctx.fill()
 
-                                        // Subtle fold shadow at the top edge where it meets the bar.
                                         const grad = ctx.createLinearGradient(0, 0, 0, 8)
                                         grad.addColorStop(0, "rgba(0, 0, 0, 0.28)")
                                         grad.addColorStop(1, "rgba(0, 0, 0, 0)")
@@ -1102,7 +1082,6 @@ ApplicationWindow {
                                     }
                                 }
 
-                                // Lightweight reader surface used by offscreen unit tests.
                                 ColumnLayout {
                                     objectName: "stubReader"
                                     anchors.centerIn: parent
@@ -1135,7 +1114,6 @@ ApplicationWindow {
                                     visible: backend.loading
                                 }
 
-                                // Floating selection bar: 1-click highlight colors, Note, Copy.
                                 Rectangle {
                                     id: selectionPopover
                                     objectName: "selectionPopover"
@@ -1271,7 +1249,6 @@ ApplicationWindow {
                                     }
                                 }
 
-                                // Floating highlight & note editor popover.
                                 Popup {
                                     id: notePopover
                                     objectName: "notePopover"
@@ -1307,7 +1284,6 @@ ApplicationWindow {
                                         LayoutMirroring.enabled: win.rightToLeft
                                         LayoutMirroring.childrenInherit: true
 
-                                        // Color swatches + delete action.
                                         RowLayout {
                                             Layout.fillWidth: true
                                             spacing: 4
@@ -1377,7 +1353,6 @@ ApplicationWindow {
                                             }
                                         }
 
-                                        // Compact quote excerpt with matching color bar.
                                         Rectangle {
                                             Layout.fillWidth: true
                                             visible: notePopover.highlightText.length > 0
@@ -1408,7 +1383,6 @@ ApplicationWindow {
                                             }
                                         }
 
-                                        // Note text area.
                                         Rectangle {
                                             Layout.fillWidth: true
                                             Layout.preferredHeight: 92
@@ -1444,7 +1418,6 @@ ApplicationWindow {
                                             }
                                         }
 
-                                        // Footer: Ctrl+Enter hint + Save button.
                                         RowLayout {
                                             Layout.fillWidth: true
                                             spacing: 8
@@ -1483,7 +1456,6 @@ ApplicationWindow {
                                 }
                             }
 
-                            // Quiet bottom progress bar.
                             Rectangle {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 38
@@ -1537,8 +1509,6 @@ ApplicationWindow {
         }
     }
 
-    // Typography and layout popover (A), anchored below the Aa button so the
-    // book remains un-dimmed and readable while tuning settings live.
     Popup {
         id: typographyPopup
         objectName: "typographyPopup"
@@ -1566,7 +1536,6 @@ ApplicationWindow {
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 
-            // Header + Font size stepper on one compact row.
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
@@ -1657,7 +1626,6 @@ ApplicationWindow {
                 }
             }
 
-            // Font family segmented bar.
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 5
@@ -1721,7 +1689,6 @@ ApplicationWindow {
                 }
             }
 
-            // Line spacing segmented bar.
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 5
@@ -1782,7 +1749,6 @@ ApplicationWindow {
                 }
             }
 
-            // Margins segmented bar.
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 5
@@ -1849,7 +1815,6 @@ ApplicationWindow {
                 color: win.borderColor
             }
 
-            // Unified Layout segmented bar: 1 page | 2 pages | Scrolled.
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 5
@@ -1948,7 +1913,6 @@ ApplicationWindow {
                 }
             }
 
-            // Page transition segmented bar (paginated mode only).
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 5
@@ -2011,7 +1975,6 @@ ApplicationWindow {
                 }
             }
 
-            // Compact Justify text row with clean toggle pill.
             RowLayout {
                 Layout.fillWidth: true
                 Layout.topMargin: 2
@@ -2051,7 +2014,6 @@ ApplicationWindow {
         }
     }
 
-    // Keyboard shortcuts overlay (?).
     Popup {
         id: help
         objectName: "help"
@@ -2116,8 +2078,6 @@ ApplicationWindow {
         }
     }
 
-    // Sits above WebEngineView so file drags from Wayland file managers are
-    // accepted anywhere on the window without intercepting normal pointer input.
     DropArea {
         id: dropArea
         objectName: "dropArea"

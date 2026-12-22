@@ -1,4 +1,3 @@
-// Adapted from Omacut (https://github.com/omacom/omacut), MIT License.
 #pragma once
 
 #include <QObject>

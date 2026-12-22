@@ -1,4 +1,3 @@
-// Adapted from Omacut (https://github.com/omacom/omacut), MIT License.
 #include "portalfilepicker.h"
 
 #include <QCoreApplication>
@@ -82,7 +81,7 @@ QString openFolder() {
     const QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     return QDir(docs).exists() ? docs : QDir::homePath();
 }
-} // namespace
+}
 
 PortalFilePicker::PortalFilePicker(QObject *parent) : FilePicker(parent) {
     registerPortalFilterTypes();
@@ -93,9 +92,7 @@ PortalFilePicker::~PortalFilePicker() {
 }
 
 void PortalFilePicker::openBook() {
-    // A request whose Response never arrives (the portal crashed or was
-    // killed with the dialog up) must not wedge every later dialog behind
-    // it: close the stuck one best-effort and replace it.
+
     if (m_pending) {
         closePendingRequest();
         clearPending();
@@ -142,9 +139,6 @@ void PortalFilePicker::openBook() {
     options.insert(QStringLiteral("filters"), QVariant::fromValue(filters));
     options.insert(QStringLiteral("current_filter"), QVariant::fromValue(bookFilter));
 
-    // Subscribe to the Response signal at the request path the portal will
-    // derive from our handle_token *before* making the call, so a response
-    // can't slip past while our match rule is still being installed.
     const QString token = portalToken();
     options.insert(QStringLiteral("handle_token"), token);
     QString sender = bus.baseService().mid(1);
@@ -170,8 +164,6 @@ void PortalFilePicker::openBook() {
         if (m_pendingWatcher == watcher)
             m_pendingWatcher = nullptr;
 
-        // Superseded by a newer request, or a response may already have
-        // been handled while the reply was in flight.
         if (generation != m_pendingGeneration || !m_pending)
             return;
 
@@ -181,8 +173,6 @@ void PortalFilePicker::openBook() {
             return;
         }
 
-        // Old portal versions can hand back a different request path than the
-        // handle_token predicts; move our subscription over if so.
         const QString actualPath = reply.value().path();
         if (actualPath != m_pendingPath) {
             QDBusConnection::sessionBus().disconnect(
@@ -208,8 +198,7 @@ bool PortalFilePicker::connectToRequestPath(const QString &path) {
 void PortalFilePicker::closePendingRequest() {
     if (m_pendingPath.isEmpty())
         return;
-    // Send directly rather than through QDBusInterface, whose constructor
-    // blocks on synchronous Introspect and could stall shutdown if the portal hung.
+
     QDBusConnection::sessionBus().send(QDBusMessage::createMethodCall(
         QStringLiteral("org.freedesktop.portal.Desktop"), m_pendingPath,
         QStringLiteral("org.freedesktop.portal.Request"), QStringLiteral("Close")));

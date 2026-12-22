@@ -1,4 +1,4 @@
-name: Test
+name: CI
 
 on:
   pull_request:
@@ -9,6 +9,14 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run linter
+        run: ./bin/lint
+
   test:
     name: Build and test
     runs-on: ubuntu-latest
@@ -22,14 +30,13 @@ jobs:
 
       - uses: actions/checkout@v4
 
-      - name: Install the package's dependencies
+      - name: Install dependencies
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/omacom/omarchy-pkgs/master/pkgbuilds/${{ github.event.repository.name }}/PKGBUILD" -o "$RUNNER_TEMP/PKGBUILD"
-          source "$RUNNER_TEMP/PKGBUILD"
-          deps=("${depends[@]}" "${makedepends[@]}" "${checkdepends[@]}")
-          pacman -S --noconfirm --needed base-devel cmake dbus python "${deps[@]%%[<>=]*}"
+          pacman -S --noconfirm --needed \
+            base-devel cmake dbus ttf-dejavu \
+            qt6-base qt6-declarative qt6-svg qt6-webchannel qt6-webengine
 
-      - name: Set up a user and a locale like a desktop's
+      - name: Set up a user and a locale
         run: |
           useradd -m tester
           groupadd other
@@ -38,11 +45,8 @@ jobs:
           sed -i 's/^#en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen
           locale-gen
 
-      - name: Lint
-        run: su tester -c bin/lint
-
       - name: Build
         run: su tester -c bin/build
 
       - name: Test
-        run: su tester -c 'LANG=en_US.UTF-8 dbus-run-session -- bin/test'
+        run: su tester -c 'LANG=en_US.UTF-8 dbus-run-session -- bin/test -V'

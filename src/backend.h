@@ -26,7 +26,6 @@ class Backend : public QObject {
     Q_PROPERTY(bool bookmarked READ bookmarked NOTIFY bookmarksChanged)
     Q_PROPERTY(QVariantList toc READ toc NOTIFY tocChanged)
     Q_PROPERTY(QVariantList bookmarks READ bookmarks NOTIFY bookmarksChanged)
-    Q_PROPERTY(QVariantList recentBooks READ recentBooks NOTIFY recentBooksChanged)
     Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchChanged)
     Q_PROPERTY(bool searching READ searching NOTIFY searchChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorChanged)
@@ -61,7 +60,6 @@ public:
     bool bookmarked() const;
     QVariantList toc() const { return m_toc; }
     QVariantList bookmarks() const { return m_bookmarks; }
-    QVariantList recentBooks() const { return m_recentBooks; }
     QVariantList searchResults() const { return m_searchResults; }
     bool searching() const { return m_searching; }
     QString errorMessage() const { return m_errorMessage; }
@@ -84,8 +82,6 @@ public:
 
     Q_INVOKABLE void pickBook();
     Q_INVOKABLE bool openFile(const QString &pathOrUrl);
-    Q_INVOKABLE void closeBook();
-    Q_INVOKABLE void removeRecentBook(const QString &path);
 
     Q_INVOKABLE void nextPage();
     Q_INVOKABLE void prevPage();
@@ -129,7 +125,6 @@ signals:
     void locationChanged();
     void tocChanged();
     void bookmarksChanged();
-    void recentBooksChanged();
     void searchChanged();
     void errorChanged();
     void styleChanged();
@@ -148,9 +143,7 @@ private:
     void loadState();
     void saveState() const;
     void setError(const QString &message);
-    void upsertRecentBook(const QString &path, const QString &title, const QString &author,
-                          const QString &cfi, double progress);
-    QVariantMap findRecentBook(const QString &path) const;
+    void saveCurrentPosition();
     void reloadCurrentBookmarks();
 
     BookSchemeHandler *m_schemeHandler = nullptr;
@@ -175,7 +168,7 @@ private:
 
     QVariantList m_toc;
     QVariantList m_bookmarks;
-    QVariantList m_recentBooks;
+    QVariantMap m_positionsByBook;
     QVariantMap m_bookmarksByBook;
     QVariantList m_searchResults;
     bool m_searching = false;

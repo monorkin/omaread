@@ -259,16 +259,15 @@ private slots:
             QVERIFY(!backend.paginated());
         }
 
-        // Reopen in a fresh Backend instance and verify state survived.
+        // Reopen in a fresh Backend instance and verify position, bookmarks, and style survived.
         Backend restored(&schemeHandler, nullptr, statePath);
         QCOMPARE(restored.fontSize(), 21);
         QCOMPARE(restored.fontFamily(), QString("sans"));
         QVERIFY(!restored.paginated());
-        QCOMPARE(restored.recentBooks().size(), 1);
 
         QVERIFY(restored.openFile(bookPath));
-        QCOMPARE(restored.bookTitle(), QString("The Test Book"));
         QCOMPARE(restored.currentCfi(), QString("epubcfi(/6/4!/4/2)"));
+        QVERIFY(qFuzzyCompare(restored.progress(), 0.42));
         QVERIFY(restored.bookmarked());
         QCOMPARE(restored.bookmarks().size(), 1);
 
@@ -527,17 +526,14 @@ private slots:
         QTest::keyClick(window, Qt::Key_Minus);
         QCOMPARE(backend.fontSize(), beforeSize);
 
-        // ? opens shortcuts overlay, Escape closes it.
+        // ? opens shortcuts overlay, Escape closes it without leaving the book.
         auto *help = window->findChild<QObject *>("help");
         QVERIFY(help);
         QTest::keyClick(window, '?');
         QTRY_VERIFY(help->property("opened").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
-
-        // Escape with no overlay returns to the library.
-        QTest::keyClick(window, Qt::Key_Escape);
-        QVERIFY(!backend.hasBook());
+        QVERIFY(backend.hasBook());
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

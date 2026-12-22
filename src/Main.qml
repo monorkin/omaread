@@ -19,8 +19,8 @@ ApplicationWindow {
     Material.foreground: theme.foreground
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
-    // Keep WebEngine uninitialized until the user actually opens a book so the
-    // library launches instantaneously; once loaded, keep it warm across books.
+    // Keep WebEngine uninitialized until a book is opened so launching without
+    // a file is instant; once loaded, keep it warm across books.
     property bool readerEverOpened: false
     property bool sidebarOpen: false
     // 0 = Contents, 1 = Bookmarks, 2 = Search
@@ -46,15 +46,12 @@ ApplicationWindow {
     }
 
     function handleEscape() {
-        if (help.opened) {
+        if (help.opened)
             help.close()
-        } else if (typographyPopup.opened) {
+        else if (typographyPopup.opened)
             typographyPopup.close()
-        } else if (win.sidebarOpen) {
+        else if (win.sidebarOpen)
             win.sidebarOpen = false
-        } else if (backend.hasBook) {
-            backend.closeBook()
-        }
     }
 
     function handleForwardedKey(key, ctrl, shift) {
@@ -98,10 +95,6 @@ ApplicationWindow {
         target: backend
         function onBookChanged() {
             win.ensureReaderLoaded()
-            if (!backend.hasBook) {
-                win.sidebarOpen = false
-                typographyPopup.close()
-            }
         }
         function onShortcutFromReader(key, ctrl, shift) {
             win.handleForwardedKey(key, ctrl, shift)
@@ -115,17 +108,6 @@ ApplicationWindow {
     Shortcut { sequence: "O"; enabled: !win.typing; onActivated: backend.pickBook() }
     Shortcut { sequence: "Ctrl+O"; onActivated: backend.pickBook() }
     Shortcut { sequence: "Escape"; enabled: !win.typing; onActivated: win.handleEscape() }
-
-    // Library list navigation.
-    Shortcut { sequence: "Up"; enabled: !win.typing && !backend.hasBook; onActivated: recentList.decrementCurrentIndex() }
-    Shortcut { sequence: "Down"; enabled: !win.typing && !backend.hasBook; onActivated: recentList.incrementCurrentIndex() }
-    Shortcut { sequence: "K"; enabled: !win.typing && !backend.hasBook; onActivated: recentList.decrementCurrentIndex() }
-    Shortcut { sequence: "J"; enabled: !win.typing && !backend.hasBook; onActivated: recentList.incrementCurrentIndex() }
-    Shortcut {
-        sequence: "Return"
-        enabled: !win.typing && !backend.hasBook && recentList.count > 0 && recentList.currentIndex >= 0
-        onActivated: backend.openFile(backend.recentBooks[recentList.currentIndex].path)
-    }
 
     // Reader navigation and controls.
     Shortcut { sequence: "Space"; enabled: !win.typing && backend.hasBook; onActivated: backend.nextPage() }
@@ -171,7 +153,7 @@ ApplicationWindow {
             anchors.fill: parent
             spacing: 0
 
-            // Top bar: library actions when idle, quiet reading chrome when reading.
+            // Top bar: quiet reading chrome.
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 48
@@ -184,13 +166,13 @@ ApplicationWindow {
                     spacing: 8
 
                     ToolButton {
-                        id: libraryButton
-                        objectName: "libraryButton"
+                        id: openTopButton
+                        objectName: "openTopButton"
                         visible: backend.hasBook
-                        text: qsTr("Library")
+                        text: qsTr("Open")
                         focusPolicy: Qt.NoFocus
                         Material.roundedScale: Math.min(4, theme.radius)
-                        onClicked: backend.closeBook()
+                        onClicked: backend.pickBook()
                     }
 
                     ToolButton {
@@ -250,24 +232,6 @@ ApplicationWindow {
                         onClicked: typographyPopup.opened ? typographyPopup.close() : typographyPopup.open()
                     }
 
-                    Button {
-                        id: openButton
-                        objectName: "openButton"
-                        visible: !backend.hasBook
-                        text: qsTr("Open Book")
-                        highlighted: true
-                        focusPolicy: Qt.NoFocus
-                        Material.roundedScale: theme.radius
-                        onClicked: backend.pickBook()
-                        contentItem: Label {
-                            text: openButton.text
-                            font: openButton.font
-                            color: theme.accentForeground
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                    }
-
                     ToolButton {
                         id: helpButton
                         objectName: "helpButton"
@@ -324,114 +288,22 @@ ApplicationWindow {
                 }
             }
 
-            // Main content area: 0 = Library, 1 = Reader.
+            // Main content area: 0 = Empty state, 1 = Reader.
             StackLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 currentIndex: backend.hasBook ? 1 : 0
 
-                // Page 0: Library / Empty state.
+                // Page 0: Empty state when launched without a file.
                 Item {
-                    id: libraryPage
-                    objectName: "libraryPage"
+                    id: emptyPage
+                    objectName: "emptyPage"
 
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 32
-                        spacing: 16
-                        visible: recentList.count > 0
-
-                        Label {
-                            text: qsTr("Recent books")
-                            font.pixelSize: 13
-                            font.bold: true
-                            color: win.mutedColor
-                        }
-
-                        ListView {
-                            id: recentList
-                            objectName: "recentList"
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
-                            spacing: 6
-                            model: backend.recentBooks
-                            delegate: Rectangle {
-                                required property int index
-                                required property var modelData
-                                width: ListView.view.width
-                                height: 68
-                                radius: Math.min(6, theme.radius)
-                                color: ListView.isCurrentItem ? win.borderColor : win.panelColor
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 16
-                                    anchors.rightMargin: 16
-                                    spacing: 16
-
-                                    Rectangle {
-                                        Layout.preferredWidth: 44
-                                        Layout.preferredHeight: 32
-                                        radius: Math.min(4, theme.radius)
-                                        color: theme.background
-                                        border.color: win.borderColor
-
-                                        Label {
-                                            anchors.centerIn: parent
-                                            text: modelData.format || "EPUB"
-                                            font.pixelSize: 10
-                                            font.bold: true
-                                            color: theme.accent
-                                        }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 2
-
-                                        Label {
-                                            Layout.fillWidth: true
-                                            text: modelData.title || ""
-                                            font.pixelSize: 15
-                                            font.bold: true
-                                            elide: Text.ElideRight
-                                        }
-
-                                        Label {
-                                            Layout.fillWidth: true
-                                            text: modelData.author || modelData.path || ""
-                                            font.pixelSize: 12
-                                            color: win.mutedColor
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-
-                                    Label {
-                                        text: (Math.round((modelData.progress || 0) * 100)).toLocaleString(Qt.locale(), 'f', 0) + "%"
-                                        font.pixelSize: 12
-                                        color: win.mutedColor
-                                        // Depend on translator.language so numerals re-format live.
-                                        visible: translator.language.length > 0
-                                    }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: recentList.currentIndex = index
-                                    onDoubleClicked: backend.openFile(modelData.path)
-                                }
-                            }
-                        }
-                    }
-
-                    // Empty state when no books have been opened yet.
                     ColumnLayout {
                         objectName: "emptyState"
                         anchors.centerIn: parent
                         width: Math.min(440, parent.width - 64)
                         spacing: 16
-                        visible: recentList.count === 0
 
                         Image {
                             Layout.alignment: Qt.AlignHCenter
@@ -444,8 +316,8 @@ ApplicationWindow {
                         Label {
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
-                            text: qsTr("No books yet")
-                            font.pixelSize: 24
+                            text: qsTr("Open a book to start reading")
+                            font.pixelSize: 22
                             font.bold: true
                         }
 
@@ -453,13 +325,13 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.Wrap
-                            text: qsTr("Open an EPUB, MOBI, AZW3, FB2, or CBZ file, or drop one onto this window.")
+                            text: qsTr("Drop an EPUB, MOBI, AZW3, FB2, or CBZ file onto this window, or press O to pick one.")
                             color: win.mutedColor
                         }
 
                         Button {
-                            id: emptyOpenButton
-                            objectName: "emptyOpenButton"
+                            id: openButton
+                            objectName: "openButton"
                             Layout.alignment: Qt.AlignHCenter
                             Layout.topMargin: 8
                             text: qsTr("Open Book")
@@ -468,8 +340,8 @@ ApplicationWindow {
                             Material.roundedScale: theme.radius
                             onClicked: backend.pickBook()
                             contentItem: Label {
-                                text: emptyOpenButton.text
-                                font: emptyOpenButton.font
+                                text: openButton.text
+                                font: openButton.font
                                 color: theme.accentForeground
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
@@ -847,6 +719,13 @@ ApplicationWindow {
         modal: true
         focus: true
         padding: 20
+        Material.theme: theme.light ? Material.Light : Material.Dark
+        Material.accent: theme.accent
+        Material.background: win.panelColor
+        Material.foreground: theme.foreground
+        Overlay.modal: Rectangle {
+            color: theme.light ? Qt.alpha(theme.foreground, 0.22) : Qt.alpha("#000000", 0.55)
+        }
         background: Rectangle {
             color: theme.background
             border.color: win.borderColor
@@ -863,6 +742,7 @@ ApplicationWindow {
                 text: qsTr("Reading appearance")
                 font.pixelSize: 15
                 font.bold: true
+                color: theme.foreground
             }
 
             RowLayout {
@@ -879,6 +759,8 @@ ApplicationWindow {
                     text: "−"
                     focusPolicy: Qt.NoFocus
                     Material.roundedScale: Math.min(4, theme.radius)
+                    Material.background: win.panelColor
+                    Material.foreground: theme.foreground
                     onClicked: backend.decreaseFontSize()
                 }
 
@@ -887,12 +769,15 @@ ApplicationWindow {
                     Layout.preferredWidth: 44
                     horizontalAlignment: Text.AlignHCenter
                     text: backend.fontSize + "px"
+                    color: theme.foreground
                 }
 
                 Button {
                     text: "+"
                     focusPolicy: Qt.NoFocus
                     Material.roundedScale: Math.min(4, theme.radius)
+                    Material.background: win.panelColor
+                    Material.foreground: theme.foreground
                     onClicked: backend.increaseFontSize()
                 }
             }
@@ -911,6 +796,8 @@ ApplicationWindow {
                     text: "−"
                     focusPolicy: Qt.NoFocus
                     Material.roundedScale: Math.min(4, theme.radius)
+                    Material.background: win.panelColor
+                    Material.foreground: theme.foreground
                     onClicked: backend.decreaseLineHeight()
                 }
 
@@ -918,6 +805,7 @@ ApplicationWindow {
                     Layout.preferredWidth: 44
                     horizontalAlignment: Text.AlignHCenter
                     text: backend.lineHeight.toLocaleString(Qt.locale(), 'f', 2)
+                    color: theme.foreground
                     visible: translator.language.length > 0
                 }
 
@@ -925,6 +813,8 @@ ApplicationWindow {
                     text: "+"
                     focusPolicy: Qt.NoFocus
                     Material.roundedScale: Math.min(4, theme.radius)
+                    Material.background: win.panelColor
+                    Material.foreground: theme.foreground
                     onClicked: backend.increaseLineHeight()
                 }
             }
@@ -946,6 +836,7 @@ ApplicationWindow {
                         highlighted: backend.fontFamily === modelData.id
                         focusPolicy: Qt.NoFocus
                         Material.roundedScale: Math.min(4, theme.radius)
+                        Material.background: highlighted ? theme.accent : win.panelColor
                         onClicked: backend.setFontFamily(modelData.id)
                         contentItem: Label {
                             text: modelData.label
@@ -967,6 +858,7 @@ ApplicationWindow {
                     highlighted: backend.paginated
                     focusPolicy: Qt.NoFocus
                     Material.roundedScale: Math.min(4, theme.radius)
+                    Material.background: highlighted ? theme.accent : win.panelColor
                     onClicked: backend.paginated = true
                     contentItem: Label {
                         text: qsTr("Paginated")
@@ -982,6 +874,7 @@ ApplicationWindow {
                     highlighted: !backend.paginated
                     focusPolicy: Qt.NoFocus
                     Material.roundedScale: Math.min(4, theme.radius)
+                    Material.background: highlighted ? theme.accent : win.panelColor
                     onClicked: backend.paginated = false
                     contentItem: Label {
                         text: qsTr("Scrolled")
@@ -1010,6 +903,13 @@ ApplicationWindow {
         modal: true
         focus: true
         padding: 24
+        Material.theme: theme.light ? Material.Light : Material.Dark
+        Material.accent: theme.accent
+        Material.background: theme.background
+        Material.foreground: theme.foreground
+        Overlay.modal: Rectangle {
+            color: theme.light ? Qt.alpha(theme.foreground, 0.22) : Qt.alpha("#000000", 0.55)
+        }
         background: Rectangle {
             color: theme.background
             border.color: win.borderColor
@@ -1034,7 +934,7 @@ ApplicationWindow {
                     { keys: "F", action: qsTr("Switch font family") },
                     { keys: "M", action: qsTr("Toggle paginated or scrolled view") },
                     { keys: "[ / ]", action: qsTr("Jump back or forward") },
-                    { keys: "Esc", action: qsTr("Close panel or return to library") },
+                    { keys: "Esc", action: qsTr("Close panel or overlay") },
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },
                     { keys: "Q", action: qsTr("Quit") }
                 ]
@@ -1048,7 +948,10 @@ ApplicationWindow {
                         color: theme.accent
                         font.bold: true
                     }
-                    Label { text: modelData.action }
+                    Label {
+                        text: modelData.action
+                        color: theme.foreground
+                    }
                 }
             }
         }

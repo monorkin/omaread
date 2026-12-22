@@ -22,14 +22,6 @@ QString defaultStatePath() {
     return dir + QStringLiteral("/state.json");
 }
 
-QString formatLabelForPath(const QString &path) {
-    const QString lower = path.toLower();
-    if (lower.endsWith(QStringLiteral(".fb2.zip")))
-        return QStringLiteral("FB2");
-    const QString ext = QFileInfo(path).suffix().toUpper();
-    return ext.isEmpty() ? QStringLiteral("BOOK") : ext;
-}
-
 QString normalizeLocalPath(const QString &pathOrUrl) {
     const QUrl url(pathOrUrl);
     if (url.isLocalFile())
@@ -159,7 +151,8 @@ bool Backend::openFile(const QString &pathOrUrl) {
     const QString path = normalizeLocalPath(pathOrUrl);
     const QFileInfo info(path);
     if (!info.exists() || !info.isFile()) {
-        setError(tr("Could not open %1: file not found.").arg(info.fileName().isEmpty() ? pathOrUrl : info.fileName()));
+        setError(tr("Could not open %1: file not found.")
+                     .arg(info.fileName().isEmpty() ? pathOrUrl : info.fileName()));
         return false;
     }
     if (!isSupportedBookPath(path)) {
@@ -174,14 +167,12 @@ bool Backend::openFile(const QString &pathOrUrl) {
         m_bookToken.clear();
     }
 
-    const QVariantMap previous = findRecentBook(path);
+    const QVariantMap saved = m_positionsByBook.value(path).toMap();
     m_bookPath = path;
-    m_bookTitle = previous.value(QStringLiteral("title")).toString();
-    if (m_bookTitle.isEmpty())
-        m_bookTitle = info.completeBaseName();
-    m_bookAuthor = previous.value(QStringLiteral("author")).toString();
-    m_currentCfi = previous.value(QStringLiteral("lastCfi")).toString();
-    m_progress = previous.value(QStringLiteral("progress")).toDouble();
+    m_bookTitle = info.completeBaseName();
+    m_bookAuthor.clear();
+    m_currentCfi = saved.value(QStringLiteral("cfi")).toString();
+    m_progress = saved.value(QStringLiteral("progress")).toDouble();
     m_chapterTitle.clear();
     m_locationLabel.clear();
     m_canGoBack = false;
@@ -202,8 +193,6 @@ bool Backend::openFile(const QString &pathOrUrl) {
 
     m_loading = !m_stubReader;
     reloadCurrentBookmarks();
-    upsertRecentBook(m_bookPath, m_bookTitle, m_bookAuthor, m_currentCfi, m_progress);
-    saveState();
 
     emit bookChanged();
     emit loadingChanged();
@@ -215,55 +204,6 @@ bool Backend::openFile(const QString &pathOrUrl) {
     if (m_readerReady && !m_stubReader)
         emit readerOpenRequested(m_bookUrl, m_currentCfi);
     return true;
-}
-
-void Backend::closeBook() {
-    if (m_bookPath.isEmpty())
-        return;
-
-    if (m_schemeHandler && !m_bookToken.isEmpty()) {
-        m_schemeHandler->unregisterBook(m_bookToken);
-        m_bookToken.clear();
-    }
-
-    m_bookPath.clear();
-    m_bookUrl.clear();
-    m_bookTitle.clear();
-    m_bookAuthor.clear();
-    m_chapterTitle.clear();
-    m_locationLabel.clear();
-    m_currentCfi.clear();
-    m_progress = 0.0;
-    m_canGoBack = false;
-    m_canGoForward = false;
-    m_loading = false;
-    m_toc.clear();
-    m_bookmarks.clear();
-    m_searchResults.clear();
-    m_searching = false;
-
-    emit readerCloseRequested();
-    emit bookChanged();
-    emit loadingChanged();
-    emit locationChanged();
-    emit tocChanged();
-    emit bookmarksChanged();
-    emit searchChanged();
-}
-
-void Backend::removeRecentBook(const QString &path) {
-    bool removed = false;
-    for (int i = m_recentBooks.size() - 1; i >= 0; --i) {
-        if (m_recentBooks[i].toMap().value(QStringLiteral("path")).toString() == path) {
-            m_recentBooks.removeAt(i);
-            removed = true;
-        }
-    }
-    if (!removed)
-        return;
-    m_bookmarksByBook.remove(path);
-    saveState();
-    emit recentBooksChanged();
 }
 
 void Backend::nextPage() { emit readerNavigate(QStringLiteral("next")); }
@@ -392,9 +332,6 @@ void Backend::onBookLoaded(const QString &title, const QString &author, const QS
     }
 
     m_loading = false;
-    upsertRecentBook(m_bookPath, m_bookTitle, m_bookAuthor, m_currentCfi, m_progress);
-    saveState();
-
     emit bookChanged();
     emit loadingChanged();
     emit tocChanged();
@@ -410,7 +347,7 @@ void Backend::onRelocate(const QString &cfi, double fraction, const QString &cha
     m_canGoForward = canGoForward;
 
     if (!m_bookPath.isEmpty()) {
-        upsertRecentBook(m_bookPath, m_bookTitle, m_bookAuthor, m_currentCfi, m_progress);
+        saveCurrentPosition();
         saveState();
     }
 
@@ -450,35 +387,11 @@ void Backend::setError(const QString &message) {
     emit errorChanged();
 }
 
-void Backend::upsertRecentBook(const QString &path, const QString &title, const QString &author,
-                               const QString &cfi, double progress) {
-    QVariantMap entry;
-    entry.insert(QStringLiteral("path"), path);
-    entry.insert(QStringLiteral("title"), title);
-    entry.insert(QStringLiteral("author"), author);
-    entry.insert(QStringLiteral("format"), formatLabelForPath(path));
-    entry.insert(QStringLiteral("lastCfi"), cfi);
-    entry.insert(QStringLiteral("progress"), progress);
-    entry.insert(QStringLiteral("lastOpened"), QDateTime::currentSecsSinceEpoch());
-
-    for (int i = m_recentBooks.size() - 1; i >= 0; --i) {
-        if (m_recentBooks[i].toMap().value(QStringLiteral("path")).toString() == path)
-            m_recentBooks.removeAt(i);
-    }
-    m_recentBooks.prepend(entry);
-    while (m_recentBooks.size() > 50)
-        m_recentBooks.removeLast();
-
-    emit recentBooksChanged();
-}
-
-QVariantMap Backend::findRecentBook(const QString &path) const {
-    for (const QVariant &item : m_recentBooks) {
-        const QVariantMap map = item.toMap();
-        if (map.value(QStringLiteral("path")).toString() == path)
-            return map;
-    }
-    return {};
+void Backend::saveCurrentPosition() {
+    QVariantMap pos;
+    pos.insert(QStringLiteral("cfi"), m_currentCfi);
+    pos.insert(QStringLiteral("progress"), m_progress);
+    m_positionsByBook.insert(m_bookPath, pos);
 }
 
 void Backend::reloadCurrentBookmarks() {
@@ -510,23 +423,14 @@ void Backend::loadState() {
     if (style.contains(QStringLiteral("justify")))
         m_justify = style.value(QStringLiteral("justify")).toBool(true);
 
-    m_recentBooks.clear();
-    const QJsonArray recents = root.value(QStringLiteral("recentBooks")).toArray();
-    for (const QJsonValue &val : recents) {
-        const QJsonObject obj = val.toObject();
-        const QString path = obj.value(QStringLiteral("path")).toString();
-        if (path.isEmpty())
-            continue;
-        QVariantMap entry;
-        entry.insert(QStringLiteral("path"), path);
-        entry.insert(QStringLiteral("title"), obj.value(QStringLiteral("title")).toString());
-        entry.insert(QStringLiteral("author"), obj.value(QStringLiteral("author")).toString());
-        entry.insert(QStringLiteral("format"),
-                     obj.value(QStringLiteral("format")).toString(formatLabelForPath(path)));
-        entry.insert(QStringLiteral("lastCfi"), obj.value(QStringLiteral("lastCfi")).toString());
-        entry.insert(QStringLiteral("progress"), obj.value(QStringLiteral("progress")).toDouble());
-        entry.insert(QStringLiteral("lastOpened"), obj.value(QStringLiteral("lastOpened")).toInteger());
-        m_recentBooks.append(entry);
+    m_positionsByBook.clear();
+    const QJsonObject positionsObj = root.value(QStringLiteral("positions")).toObject();
+    for (auto it = positionsObj.begin(); it != positionsObj.end(); ++it) {
+        const QJsonObject obj = it.value().toObject();
+        QVariantMap pos;
+        pos.insert(QStringLiteral("cfi"), obj.value(QStringLiteral("cfi")).toString());
+        pos.insert(QStringLiteral("progress"), obj.value(QStringLiteral("progress")).toDouble());
+        m_positionsByBook.insert(it.key(), pos);
     }
 
     m_bookmarksByBook.clear();
@@ -558,18 +462,13 @@ void Backend::saveState() const {
     style.insert(QStringLiteral("paginated"), m_paginated);
     style.insert(QStringLiteral("justify"), m_justify);
 
-    QJsonArray recents;
-    for (const QVariant &item : m_recentBooks) {
-        const QVariantMap m = item.toMap();
+    QJsonObject positionsObj;
+    for (auto it = m_positionsByBook.begin(); it != m_positionsByBook.end(); ++it) {
+        const QVariantMap m = it.value().toMap();
         QJsonObject obj;
-        obj.insert(QStringLiteral("path"), m.value(QStringLiteral("path")).toString());
-        obj.insert(QStringLiteral("title"), m.value(QStringLiteral("title")).toString());
-        obj.insert(QStringLiteral("author"), m.value(QStringLiteral("author")).toString());
-        obj.insert(QStringLiteral("format"), m.value(QStringLiteral("format")).toString());
-        obj.insert(QStringLiteral("lastCfi"), m.value(QStringLiteral("lastCfi")).toString());
+        obj.insert(QStringLiteral("cfi"), m.value(QStringLiteral("cfi")).toString());
         obj.insert(QStringLiteral("progress"), m.value(QStringLiteral("progress")).toDouble());
-        obj.insert(QStringLiteral("lastOpened"), m.value(QStringLiteral("lastOpened")).toLongLong());
-        recents.append(obj);
+        positionsObj.insert(it.key(), obj);
     }
 
     QJsonObject bookmarksObj;
@@ -590,7 +489,7 @@ void Backend::saveState() const {
 
     QJsonObject root;
     root.insert(QStringLiteral("style"), style);
-    root.insert(QStringLiteral("recentBooks"), recents);
+    root.insert(QStringLiteral("positions"), positionsObj);
     root.insert(QStringLiteral("bookmarks"), bookmarksObj);
 
     QSaveFile file(m_statePath);

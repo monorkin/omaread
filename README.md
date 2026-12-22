@@ -25,6 +25,7 @@ Reads **EPUB**, **MOBI**, **AZW3 / KF8**, **FB2**, and **CBZ** books in a single
 | `+` / `-` / `0` | Increase, decrease, or reset font size |
 | `F` | Cycle font family (Serif / Sans / Mono) |
 | `M` | Toggle paginated or scrolled view |
+| `C` | Switch between one or two pages |
 | `[` / `]` | Jump back or forward in link history |
 | `Esc` | Close panel or overlay |
 | `?` | Show or hide shortcuts |

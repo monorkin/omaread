@@ -23,6 +23,7 @@ let currentStyle = {
     fontFamily: 'serif',
     maxColumnWidth: 720,
     paginated: true,
+    pageColumns: 2,
     justify: true,
 }
 
@@ -231,6 +232,7 @@ const applyViewSettings = () => {
     if (!view?.renderer) return
     if (!view.isFixedLayout) {
         view.renderer.setAttribute('flow', currentStyle.paginated ? 'paginated' : 'scrolled')
+        view.renderer.setAttribute('max-column-count', String(currentStyle.pageColumns === 1 ? 1 : 2))
         view.renderer.setAttribute('max-inline-size', `${currentStyle.maxColumnWidth}px`)
         view.renderer.setAttribute('max-block-size', '1440px')
         view.renderer.setAttribute('gap', '6%')
@@ -242,8 +244,8 @@ const applyViewSettings = () => {
 const FORWARDED_KEYS = new Set([
     'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End',
     ' ', 'Escape', '?', '/', '+', '=', '-', '0', '[', ']',
-    'h', 'j', 'k', 'l', 'q', 't', 'b', 'm', 'f', 'a', 'g',
-    'H', 'J', 'K', 'L', 'Q', 'T', 'B', 'M', 'F', 'A', 'G',
+    'h', 'j', 'k', 'l', 'q', 't', 'b', 'm', 'c', 'f', 'a', 'g',
+    'H', 'J', 'K', 'L', 'Q', 'T', 'B', 'M', 'C', 'F', 'A', 'G',
 ])
 
 const handleKeydown = event => {

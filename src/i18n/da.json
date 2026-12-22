@@ -3,6 +3,8 @@
     "one": "%Ln træf",
     "other": "%Ln træf"
   },
+  "1 page": "1 side",
+  "2 pages": "2 sider",
   "Aa": "Aa",
   "Adjust or reset font size": "Juster eller nulstil skriftstørrelse",
   "All files": "Alle filer",
@@ -44,6 +46,7 @@
   "Serif": "Serif",
   "Show or hide contents": "Vis eller skjul indhold",
   "Show or hide the shortcuts": "Vis eller skjul genveje",
+  "Switch between one or two pages": "Skift mellem en eller to sider",
   "Switch font family": "Skift skrifttype",
   "The XDG desktop portal file chooser is not available.": "XDG-skrivebordsportalens filvælger er ikke tilgængelig.",
   "The portal file picker failed: %1": "Portalens filvælger fejlede: %1",

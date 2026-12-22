@@ -124,6 +124,15 @@ void Backend::setPaginated(bool paginated) {
     emit styleChanged();
 }
 
+void Backend::setPageColumns(int columns) {
+    const int clamped = columns <= 1 ? 1 : 2;
+    if (m_pageColumns == clamped)
+        return;
+    m_pageColumns = clamped;
+    saveState();
+    emit styleChanged();
+}
+
 void Backend::setJustify(bool justify) {
     if (m_justify == justify)
         return;
@@ -275,6 +284,7 @@ void Backend::cycleFontFamily() {
 }
 
 void Backend::togglePaginated() { setPaginated(!m_paginated); }
+void Backend::togglePageColumns() { setPageColumns(m_pageColumns == 1 ? 2 : 1); }
 void Backend::toggleJustify() { setJustify(!m_justify); }
 
 void Backend::toggleBookmark() {
@@ -457,6 +467,8 @@ void Backend::loadState() {
         m_maxColumnWidth = std::clamp(style.value(QStringLiteral("maxColumnWidth")).toInt(720), 500, 1100);
     if (style.contains(QStringLiteral("paginated")))
         m_paginated = style.value(QStringLiteral("paginated")).toBool(true);
+    if (style.contains(QStringLiteral("pageColumns")))
+        m_pageColumns = style.value(QStringLiteral("pageColumns")).toInt(2) <= 1 ? 1 : 2;
     if (style.contains(QStringLiteral("justify")))
         m_justify = style.value(QStringLiteral("justify")).toBool(true);
 
@@ -497,6 +509,7 @@ void Backend::saveState() const {
     style.insert(QStringLiteral("fontFamily"), m_fontFamily);
     style.insert(QStringLiteral("maxColumnWidth"), m_maxColumnWidth);
     style.insert(QStringLiteral("paginated"), m_paginated);
+    style.insert(QStringLiteral("pageColumns"), m_pageColumns);
     style.insert(QStringLiteral("justify"), m_justify);
 
     QJsonObject positionsObj;

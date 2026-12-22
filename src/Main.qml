@@ -85,6 +85,7 @@ ApplicationWindow {
         else if (lower === "a") typographyPopup.opened ? typographyPopup.close() : typographyPopup.open()
         else if (lower === "f") backend.cycleFontFamily()
         else if (lower === "m") backend.togglePaginated()
+        else if (lower === "c" && backend.paginated) backend.togglePageColumns()
         else if (lower === "q") Qt.quit()
     }
 
@@ -131,6 +132,7 @@ ApplicationWindow {
     Shortcut { sequence: "0"; enabled: !win.typing && backend.hasBook; onActivated: backend.resetFontSize() }
     Shortcut { sequence: "F"; enabled: !win.typing && backend.hasBook; onActivated: backend.cycleFontFamily() }
     Shortcut { sequence: "M"; enabled: !win.typing && backend.hasBook; onActivated: backend.togglePaginated() }
+    Shortcut { sequence: "C"; enabled: !win.typing && backend.hasBook && backend.paginated; onActivated: backend.togglePageColumns() }
 
     // Right-to-left languages mirror the window; the Translator sets the
     // application's layout direction.
@@ -865,6 +867,46 @@ ApplicationWindow {
                 }
             }
 
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                visible: backend.paginated
+
+                Button {
+                    objectName: "onePageButton"
+                    Layout.fillWidth: true
+                    text: qsTr("1 page")
+                    highlighted: backend.pageColumns === 1
+                    focusPolicy: Qt.NoFocus
+                    Material.roundedScale: Math.min(4, theme.radius)
+                    Material.background: highlighted ? theme.accent : win.panelColor
+                    onClicked: backend.pageColumns = 1
+                    contentItem: Label {
+                        text: qsTr("1 page")
+                        color: backend.pageColumns === 1 ? theme.accentForeground : theme.foreground
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+
+                Button {
+                    objectName: "twoPagesButton"
+                    Layout.fillWidth: true
+                    text: qsTr("2 pages")
+                    highlighted: backend.pageColumns === 2
+                    focusPolicy: Qt.NoFocus
+                    Material.roundedScale: Math.min(4, theme.radius)
+                    Material.background: highlighted ? theme.accent : win.panelColor
+                    onClicked: backend.pageColumns = 2
+                    contentItem: Label {
+                        text: qsTr("2 pages")
+                        color: backend.pageColumns === 2 ? theme.accentForeground : theme.foreground
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+            }
+
             Switch {
                 Layout.fillWidth: true
                 text: qsTr("Justify text")
@@ -913,6 +955,7 @@ ApplicationWindow {
                     { keys: "+ / - / 0", action: qsTr("Adjust or reset font size") },
                     { keys: "F", action: qsTr("Switch font family") },
                     { keys: "M", action: qsTr("Toggle paginated or scrolled view") },
+                    { keys: "C", action: qsTr("Switch between one or two pages") },
                     { keys: "[ / ]", action: qsTr("Jump back or forward") },
                     { keys: "Esc", action: qsTr("Close panel or overlay") },
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },

@@ -3,6 +3,8 @@
     "one": "%Ln match",
     "other": "%Ln matches"
   },
+  "1 page": "1 page",
+  "2 pages": "2 pages",
   "Aa": "Aa",
   "Adjust or reset font size": "Adjust or reset font size",
   "All files": "All files",
@@ -44,6 +46,7 @@
   "Serif": "Serif",
   "Show or hide contents": "Show or hide contents",
   "Show or hide the shortcuts": "Show or hide the shortcuts",
+  "Switch between one or two pages": "Switch between one or two pages",
   "Switch font family": "Switch font family",
   "The XDG desktop portal file chooser is not available.": "The XDG desktop portal file chooser is not available.",
   "The portal file picker failed: %1": "The portal file picker failed: %1",

@@ -253,9 +253,11 @@ private slots:
 
             backend.increaseFontSize();
             backend.cycleFontFamily();
+            backend.togglePageColumns();
             backend.togglePaginated();
             QCOMPARE(backend.fontSize(), 21);
             QCOMPARE(backend.fontFamily(), QString("sans"));
+            QCOMPARE(backend.pageColumns(), 1);
             QVERIFY(!backend.paginated());
         }
 
@@ -263,6 +265,7 @@ private slots:
         Backend restored(&schemeHandler, nullptr, statePath);
         QCOMPARE(restored.fontSize(), 21);
         QCOMPARE(restored.fontFamily(), QString("sans"));
+        QCOMPARE(restored.pageColumns(), 1);
         QVERIFY(!restored.paginated());
 
         QVERIFY(restored.openFile(bookPath));
@@ -549,12 +552,17 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!typePopup->property("visible").toBool());
 
-        // = / - adjust font size while reading.
+        // = / - adjust font size and C switches between 1 and 2 pages while reading.
         const int beforeSize = backend.fontSize();
         QTest::keyClick(window, Qt::Key_Equal);
         QCOMPARE(backend.fontSize(), beforeSize + 2);
         QTest::keyClick(window, Qt::Key_Minus);
         QCOMPARE(backend.fontSize(), beforeSize);
+        QCOMPARE(backend.pageColumns(), 2);
+        QTest::keyClick(window, Qt::Key_C);
+        QCOMPARE(backend.pageColumns(), 1);
+        QTest::keyClick(window, Qt::Key_C);
+        QCOMPARE(backend.pageColumns(), 2);
 
         // ? opens shortcuts overlay, Escape closes it without leaving the book.
         auto *help = window->findChild<QObject *>("help");

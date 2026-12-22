@@ -17,6 +17,7 @@ Item {
             fontFamily: backend.fontFamily,
             maxColumnWidth: backend.maxColumnWidth,
             paginated: backend.paginated,
+            pageColumns: backend.pageColumns,
             justify: backend.justify
         })
         webView.runJavaScript("window.omaread && window.omaread.updateStyle(" + payload + ");")

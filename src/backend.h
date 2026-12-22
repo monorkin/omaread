@@ -35,6 +35,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString fontFamily READ fontFamily WRITE setFontFamily NOTIFY styleChanged)
     Q_PROPERTY(int maxColumnWidth READ maxColumnWidth WRITE setMaxColumnWidth NOTIFY styleChanged)
     Q_PROPERTY(bool paginated READ paginated WRITE setPaginated NOTIFY styleChanged)
+    Q_PROPERTY(int pageColumns READ pageColumns WRITE setPageColumns NOTIFY styleChanged)
     Q_PROPERTY(bool justify READ justify WRITE setJustify NOTIFY styleChanged)
 
     Q_PROPERTY(bool stubReader READ stubReader WRITE setStubReader NOTIFY stubReaderChanged)
@@ -69,6 +70,7 @@ public:
     QString fontFamily() const { return m_fontFamily; }
     int maxColumnWidth() const { return m_maxColumnWidth; }
     bool paginated() const { return m_paginated; }
+    int pageColumns() const { return m_pageColumns; }
     bool justify() const { return m_justify; }
     bool stubReader() const { return m_stubReader; }
 
@@ -77,6 +79,7 @@ public:
     void setFontFamily(const QString &family);
     void setMaxColumnWidth(int width);
     void setPaginated(bool paginated);
+    void setPageColumns(int columns);
     void setJustify(bool justify);
     void setStubReader(bool stub);
 
@@ -101,6 +104,7 @@ public:
     Q_INVOKABLE void decreaseLineHeight();
     Q_INVOKABLE void cycleFontFamily();
     Q_INVOKABLE void togglePaginated();
+    Q_INVOKABLE void togglePageColumns();
     Q_INVOKABLE void toggleJustify();
 
     Q_INVOKABLE void toggleBookmark();
@@ -181,5 +185,6 @@ private:
     QString m_fontFamily = QStringLiteral("serif");
     int m_maxColumnWidth = 720;
     bool m_paginated = true;
+    int m_pageColumns = 2;
     bool m_justify = true;
 };

@@ -26,6 +26,31 @@
         width: 100%;
         height: 100%;
     }
+    #cover-page {
+        position: fixed;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 36px;
+        box-sizing: border-box;
+        background: var(--bg);
+        z-index: 10;
+    }
+    #cover-page.visible {
+        display: flex;
+    }
+    #cover-image {
+        max-width: 100%;
+        max-height: 100%;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        border-radius: 3px;
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.4);
+        user-select: none;
+        -webkit-user-drag: none;
+    }
     #footnote-popup {
         position: fixed;
         left: 50%;
@@ -56,6 +81,9 @@
 <script src="omaread://app/qwebchannel.js"></script>
 </head>
 <body>
+<div id="cover-page" aria-label="Book cover">
+    <img id="cover-image" alt="Book cover">
+</div>
 <div id="footnote-popup" role="dialog" aria-label="Footnote"></div>
 <script type="module" src="omaread://app/omaread-bridge.js"></script>
 </body>

@@ -1,11 +1,16 @@
-import './foliate-js/view.js'
+import { makeBook } from './foliate-js/view.js'
 import { FootnoteHandler } from './foliate-js/footnotes.js'
 import { Overlayer } from './foliate-js/overlayer.js'
+
+const COVER_TOKEN = 'omaread:cover'
 
 let backend = null
 let view = null
 let activeSearchId = 0
 let lastWheelTime = 0
+let coverObjectUrl = null
+let showingCover = false
+let lastTotalLocations = 0
 
 let currentStyle = {
     background: '#121212',
@@ -27,6 +32,8 @@ const FONT_STACKS = {
     mono: '"JetBrains Mono", "Fira Code", "Noto Sans Mono", monospace',
 }
 
+const coverPage = document.getElementById('cover-page')
+const coverImage = document.getElementById('cover-image')
 const footnotePopup = document.getElementById('footnote-popup')
 const footnoteHandler = new FootnoteHandler()
 
@@ -77,6 +84,76 @@ const flattenToc = (items, depth = 0, out = []) => {
             flattenToc(item.subitems, depth + 1, out)
     }
     return out
+}
+
+const clearCover = () => {
+    showingCover = false
+    coverPage.classList.remove('visible')
+    coverImage.removeAttribute('src')
+    if (coverObjectUrl) {
+        URL.revokeObjectURL(coverObjectUrl)
+        coverObjectUrl = null
+    }
+}
+
+const reportRelocate = detail => {
+    if (!detail) return
+    const fraction = typeof detail.fraction === 'number' && !Number.isNaN(detail.fraction)
+        ? detail.fraction : 0
+    const chapterLabel = detail.tocItem?.label?.trim() ?? ''
+    if (detail.location?.total)
+        lastTotalLocations = detail.location.total
+    const locationLabel = detail.pageItem?.label
+        ? `Page ${detail.pageItem.label}`
+        : (detail.location?.current != null && detail.location?.total
+            ? `${Math.min(detail.location.current + 1, detail.location.total)} / ${detail.location.total}`
+            : '')
+    backend?.onRelocate(
+        detail.cfi ?? '',
+        fraction,
+        chapterLabel,
+        locationLabel,
+        Boolean(view?.history?.canGoBack),
+        Boolean(view?.history?.canGoForward),
+    )
+}
+
+const showCoverPage = () => {
+    if (!coverObjectUrl) return false
+    closeFootnote()
+    showingCover = true
+    coverPage.classList.add('visible')
+    const locationLabel = lastTotalLocations > 0 ? `0 / ${lastTotalLocations}` : '0'
+    backend?.onRelocate(
+        COVER_TOKEN,
+        0,
+        '',
+        locationLabel,
+        Boolean(view?.history?.canGoBack),
+        Boolean(view?.history?.canGoForward),
+    )
+    return true
+}
+
+const hideCoverPage = (notify = true) => {
+    if (!showingCover) return
+    showingCover = false
+    coverPage.classList.remove('visible')
+    if (notify && view?.lastLocation)
+        reportRelocate(view.lastLocation)
+}
+
+const isCoverSection = (book, section) => {
+    if (!section?.id) return false
+    const idLower = section.id.toLowerCase()
+    const coverLandmark = book.landmarks?.find(m => m.type?.includes('cover'))?.href
+    if (coverLandmark && section.id === coverLandmark.split('#')[0])
+        return true
+    const coverGuide = book.resources?.guide?.find(ref => ref.type?.includes('cover'))?.href
+    if (coverGuide && section.id === coverGuide.split('#')[0])
+        return true
+    const fileName = idLower.split('/').pop() ?? idLower
+    return /(^|[-_])cover([-_.]|$)/.test(fileName)
 }
 
 const buildReaderCSS = s => {
@@ -179,8 +256,6 @@ const handleKeydown = event => {
     const tag = event.target?.tagName
     if (tag === 'INPUT' || tag === 'TEXTAREA' || event.target?.isContentEditable) return
 
-    // In scrolled mode let ArrowUp/ArrowDown and j/k scroll naturally unless
-    // we want consistent navigation; Space/Arrows/Shortcuts still forward.
     if (event.ctrlKey && (event.key === 'f' || event.key === 'F' || event.key === 'o' || event.key === 'O'
         || event.key === 'q' || event.key === 'Q' || event.key === '+' || event.key === '=' || event.key === '-' || event.key === '0')) {
         event.preventDefault()
@@ -195,15 +270,16 @@ const handleKeydown = event => {
 }
 
 const handleWheel = event => {
-    if (!view || !currentStyle.paginated || view.isFixedLayout) return
+    if (!view) return
+    if (!showingCover && (!currentStyle.paginated || view.isFixedLayout)) return
     const now = performance.now()
     if (now - lastWheelTime < 140) return
     const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
     if (Math.abs(delta) < 12) return
     event.preventDefault()
     lastWheelTime = now
-    if (delta > 0) view.next()
-    else view.prev()
+    if (delta > 0) navigate('next')
+    else navigate('prev')
 }
 
 document.addEventListener('keydown', handleKeydown)
@@ -211,6 +287,8 @@ document.addEventListener('wheel', handleWheel, { passive: false })
 
 const openBook = async (url, lastLocation) => {
     closeFootnote()
+    clearCover()
+    lastTotalLocations = 0
     activeSearchId++
     if (view) {
         view.close()
@@ -218,6 +296,20 @@ const openBook = async (url, lastLocation) => {
         view = null
     }
     try {
+        const book = await makeBook(url)
+        const coverBlob = await Promise.resolve(book.getCover?.()).catch(() => null)
+        if (coverBlob) {
+            coverObjectUrl = URL.createObjectURL(coverBlob)
+            coverImage.src = coverObjectUrl
+            // Skip a duplicate cover page in the spine when we render the
+            // dedicated full-bleed cover as page 0.
+            if (book.sections?.length > 1 && isCoverSection(book, book.sections[0]))
+                book.sections[0].linear = 'no'
+        }
+
+        const wantCover = Boolean(coverObjectUrl) && (!lastLocation || lastLocation === COVER_TOKEN)
+        const resumeLocation = lastLocation && lastLocation !== COVER_TOKEN ? lastLocation : undefined
+
         view = document.createElement('foliate-view')
         document.body.append(view)
 
@@ -231,22 +323,10 @@ const openBook = async (url, lastLocation) => {
         })
 
         view.addEventListener('relocate', ({ detail }) => {
-            const fraction = typeof detail.fraction === 'number' && !Number.isNaN(detail.fraction)
-                ? detail.fraction : 0
-            const chapterLabel = detail.tocItem?.label?.trim() ?? ''
-            const locationLabel = detail.pageItem?.label
-                ? `Page ${detail.pageItem.label}`
-                : (detail.location?.current != null && detail.location?.total
-                    ? `${Math.min(detail.location.current + 1, detail.location.total)} / ${detail.location.total}`
-                    : '')
-            backend?.onRelocate(
-                detail.cfi ?? '',
-                fraction,
-                chapterLabel,
-                locationLabel,
-                Boolean(view?.history?.canGoBack),
-                Boolean(view?.history?.canGoForward),
-            )
+            if (detail?.location?.total)
+                lastTotalLocations = detail.location.total
+            if (!showingCover)
+                reportRelocate(detail)
         })
 
         view.addEventListener('link', e => {
@@ -254,8 +334,7 @@ const openBook = async (url, lastLocation) => {
                 e.preventDefault()
         })
 
-        await view.open(url)
-        const { book } = view
+        await view.open(book)
         book.transformTarget?.addEventListener('data', ({ detail }) => {
             detail.data = Promise.resolve(detail.data).catch(err => {
                 console.error(err)
@@ -264,11 +343,23 @@ const openBook = async (url, lastLocation) => {
         })
 
         applyViewSettings()
-        await view.init({ lastLocation: lastLocation || undefined, showTextStart: !lastLocation })
+        if (wantCover)
+            showCoverPage()
+
+        await view.init({ lastLocation: resumeLocation, showTextStart: false })
+
+        if (wantCover)
+            showCoverPage()
 
         const title = formatLanguageMap(book.metadata?.title) || ''
         const author = formatContributor(book.metadata?.author) || ''
         const toc = flattenToc(book.toc)
+        if (coverObjectUrl) {
+            if (toc.length && toc[0].label.toLowerCase() === 'cover')
+                toc[0].href = COVER_TOKEN
+            else
+                toc.unshift({ label: 'Cover', href: COVER_TOKEN, depth: 0 })
+        }
         backend?.onBookLoaded(title, author, JSON.stringify(toc))
     } catch (err) {
         console.error(err)
@@ -278,6 +369,8 @@ const openBook = async (url, lastLocation) => {
 
 const closeBook = () => {
     closeFootnote()
+    clearCover()
+    lastTotalLocations = 0
     activeSearchId++
     if (view) {
         view.close()
@@ -289,11 +382,27 @@ const closeBook = () => {
 const navigate = action => {
     if (!view) return
     closeFootnote()
-    switch (action) {
+    const isRtl = view.book?.dir === 'rtl'
+    const normalized = action === 'left' ? (isRtl ? 'next' : 'prev')
+        : action === 'right' ? (isRtl ? 'prev' : 'next')
+        : action
+
+    if (showingCover) {
+        if (normalized === 'next')
+            hideCoverPage(true)
+        return
+    }
+
+    const atBookStart = Boolean(view.renderer?.atStart)
+        && (currentStyle.paginated || (view.renderer?.start ?? 0) <= 2)
+    if (normalized === 'prev' && coverObjectUrl && atBookStart) {
+        showCoverPage()
+        return
+    }
+
+    switch (normalized) {
         case 'next': view.next(); break
         case 'prev': view.prev(); break
-        case 'left': view.goLeft(); break
-        case 'right': view.goRight(); break
         case 'back': view.history.back(); break
         case 'forward': view.history.forward(); break
     }
@@ -302,12 +411,22 @@ const navigate = action => {
 const goTo = target => {
     if (!view || !target) return
     closeFootnote()
+    if (target === COVER_TOKEN) {
+        showCoverPage()
+        return
+    }
+    hideCoverPage(false)
     view.goTo(target).catch(err => console.error(err))
 }
 
 const goToFraction = frac => {
     if (!view) return
     closeFootnote()
+    if (coverObjectUrl && frac <= 0.0001) {
+        showCoverPage()
+        return
+    }
+    hideCoverPage(false)
     view.goToFraction(frac).catch(err => console.error(err))
 }
 

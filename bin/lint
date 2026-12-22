@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REGEX_PREV_CHARS = set("([{:;,=!?&|+-*~%^<>")
+REGEX_PREV_WORDS = {
+    "return", "case", "throw", "typeof", "void", "delete",
+    "in", "of", "new", "else", "do", "yield", "await",
+}
+
+
+def find_c_style_comments(code, allow_template_and_regex):
+    violations = []
+    prev_sig = ""
+    prev_word = ""
+    line = 1
+    i = 0
+    n = len(code)
+
+    while i < n:
+        c = code[i]
+        if c == "\n":
+            line += 1
+            i += 1
+            continue
+        if not allow_template_and_regex and c == "R" and i + 1 < n and code[i + 1] == '"':
+            j = i + 2
+            while j < n and code[j] != "(":
+                j += 1
+            if j < n:
+                end_seq = ")" + code[i + 2:j] + '"'
+                k = code.find(end_seq, j + 1)
+                if k != -1:
+                    end = k + len(end_seq)
+                    line += code[i:end].count("\n")
+                    i = end
+                    prev_sig = '"'
+                    prev_word = ""
+                    continue
+        if allow_template_and_regex and c == "`":
+            i += 1
+            while i < n:
+                if code[i] == "\\":
+                    if i + 1 < n and code[i + 1] == "\n":
+                        line += 1
+                    i += 2
+                elif code[i] == "`":
+                    i += 1
+                    break
+                else:
+                    if code[i] == "\n":
+                        line += 1
+                    i += 1
+            prev_sig = "`"
+            prev_word = ""
+            continue
+        if c in ('"', "'"):
+            q = c
+            i += 1
+            while i < n:
+                if code[i] == "\\":
+                    if i + 1 < n and code[i + 1] == "\n":
+                        line += 1
+                    i += 2
+                elif code[i] == q:
+                    i += 1
+                    break
+                else:
+                    if code[i] == "\n":
+                        line += 1
+                    i += 1
+            prev_sig = q
+            prev_word = ""
+            continue
+        if c == "/" and i + 1 < n and code[i + 1] in ("/", "*"):
+            violations.append(line)
+            if code[i + 1] == "/":
+                nl = code.find("\n", i)
+                i = n if nl == -1 else nl
+            else:
+                end = code.find("*/", i + 2)
+                nxt = n if end == -1 else end + 2
+                line += code[i:nxt].count("\n")
+                i = nxt
+            continue
+        if allow_template_and_regex and c == "/" and (
+            prev_sig == "" or prev_sig in REGEX_PREV_CHARS or prev_word in REGEX_PREV_WORDS
+        ):
+            i += 1
+            in_class = False
+            while i < n and code[i] != "\n":
+                if code[i] == "\\":
+                    i += 2
+                    continue
+                if code[i] == "[":
+                    in_class = True
+                elif code[i] == "]":
+                    in_class = False
+                elif code[i] == "/" and not in_class:
+                    i += 1
+                    while i < n and code[i].isalpha():
+                        i += 1
+                    break
+                i += 1
+            prev_sig = "/"
+            prev_word = ""
+            continue
+        if c.isalnum() or c in ("_", "$"):
+            start = i
+            while i < n and (code[i].isalnum() or code[i] in ("_", "$")):
+                i += 1
+            prev_word = code[start:i]
+            prev_sig = prev_word[-1]
+            continue
+        if not c.isspace():
+            prev_sig = c
+            prev_word = ""
+        i += 1
+
+    return violations
+
+
+def find_html_comments(code):
+    violations = []
+    for match in re.finditer(r"<!--", code):
+        violations.append(code[:match.start()].count("\n") + 1)
+    for match in re.finditer(r"<style>([\s\S]*?)</style>", code):
+        base_line = code[:match.start(1)].count("\n")
+        css = match.group(1)
+        pos = 0
+        while True:
+            idx = css.find("/*", pos)
+            if idx == -1:
+                break
+            violations.append(base_line + css[:idx].count("\n") + 1)
+            pos = idx + 2
+    return sorted(violations)
+
+
+def find_hash_comments(code, allow_shebang):
+    violations = []
+    for idx, row in enumerate(code.split("\n"), start=1):
+        if allow_shebang and idx == 1 and row.startswith("#!"):
+            continue
+        in_sq = False
+        in_dq = False
+        i = 0
+        while i < len(row):
+            ch = row[i]
+            if ch == "\\" and (in_sq or in_dq):
+                i += 2
+                continue
+            if ch == "'" and not in_dq:
+                in_sq = not in_sq
+            elif ch == '"' and not in_sq:
+                in_dq = not in_dq
+            elif ch == "#" and not in_sq and not in_dq and (i == 0 or row[i - 1].isspace()):
+                violations.append(idx)
+                break
+            i += 1
+    return violations
+
+
+def collect_targets():
+    targets = ["CMakeLists.txt"]
+    for folder, exts in [
+        ("src", (".cpp", ".h", ".qml")),
+        ("tests", (".cpp", ".h")),
+        (".github/workflows", (".yml", ".yaml")),
+    ]:
+        full = os.path.join(ROOT, folder)
+        if not os.path.isdir(full):
+            continue
+        for name in sorted(os.listdir(full)):
+            if name.endswith(exts):
+                targets.append(os.path.join(folder, name))
+    bin_dir = os.path.join(ROOT, "bin")
+    if os.path.isdir(bin_dir):
+        for name in sorted(os.listdir(bin_dir)):
+            path = os.path.join(bin_dir, name)
+            if os.path.isfile(path):
+                targets.append(os.path.join("bin", name))
+    for rel in ("src/web/omaread-bridge.js", "src/web/reader.html"):
+        if os.path.isfile(os.path.join(ROOT, rel)):
+            targets.append(rel)
+    return sorted(set(targets))
+
+
+def main():
+    problems = []
+    for rel in collect_targets():
+        path = os.path.join(ROOT, rel)
+        with open(path, "r", encoding="utf-8") as f:
+            code = f.read()
+        if rel.endswith((".cpp", ".h")):
+            found = find_c_style_comments(code, False)
+        elif rel.endswith((".qml", ".js")):
+            found = find_c_style_comments(code, True)
+        elif rel.endswith(".html"):
+            found = find_html_comments(code)
+        else:
+            found = find_hash_comments(code, rel.startswith("bin/"))
+        for line in found:
+            problems.append(
+                f"{rel}:{line}: comments are forbidden; express intent through clear names and structure instead"
+            )
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -34,6 +34,7 @@ Reads **EPUB**, **MOBI**, **AZW3 / KF8**, **FB2**, and **CBZ** books in a single
 ## Build & Test
 
 ```bash
+./bin/lint
 ./bin/build
 ./bin/test
 cmake --install build --prefix ~/.local

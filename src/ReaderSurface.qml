@@ -52,6 +52,15 @@ Item {
         function onReaderKey(key, ctrl, shift) {
             backend.onReaderKey(key, ctrl, shift)
         }
+        function onTextSelected(cfi, text, chapter, progress, x, y, width, height) {
+            backend.onTextSelected(cfi, text, chapter, progress, x, y, width, height)
+        }
+        function onSelectionCleared() {
+            backend.onSelectionCleared()
+        }
+        function onHighlightActivated(cfi, x, y, width, height) {
+            backend.onHighlightActivated(cfi, x, y, width, height)
+        }
     }
 
     WebEngineView {
@@ -81,7 +90,8 @@ Item {
             root.pushStyle()
             webView.runJavaScript("window.omaread && window.omaread.openBook("
                                   + JSON.stringify(bookUrl) + ", "
-                                  + JSON.stringify(initialCfi) + ");")
+                                  + JSON.stringify(initialCfi) + ", "
+                                  + JSON.stringify(backend.highlightsJson()) + ");")
         }
         function onReaderCloseRequested() {
             webView.runJavaScript("window.omaread && window.omaread.closeBook();")
@@ -100,6 +110,13 @@ Item {
         }
         function onReaderClearSearchRequested() {
             webView.runJavaScript("window.omaread && window.omaread.clearSearch();")
+        }
+        function onReaderHighlightsChanged(highlightsJson) {
+            webView.runJavaScript("window.omaread && window.omaread.setHighlights("
+                                  + JSON.stringify(highlightsJson) + ");")
+        }
+        function onReaderClearSelectionRequested() {
+            webView.runJavaScript("window.omaread && window.omaread.clearSelection();")
         }
         function onStyleChanged() {
             root.pushStyle()

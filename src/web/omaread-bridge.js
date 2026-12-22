@@ -4,6 +4,13 @@ import { Overlayer } from './foliate-js/overlayer.js'
 
 const COVER_TOKEN = 'omaread:cover'
 
+const HIGHLIGHT_COLORS = {
+    yellow: '#f5c542',
+    green: '#4caf7d',
+    blue: '#5b9bd5',
+    pink: '#e06c9f',
+}
+
 const LINE_SPACING_VALUES = {
     tight: 1.35,
     normal: 1.6,
@@ -63,6 +70,9 @@ let showingCover = false
 let lastTotalLocations = 0
 let activeTransition = null
 let suppressingRelocate = false
+let highlightsByCfi = new Map()
+let selectionTimer = null
+let hasActiveSelection = false
 
 let currentStyle = {
     background: '#121212',
@@ -88,6 +98,322 @@ const footnoteHandler = new FootnoteHandler()
 const closeFootnote = () => {
     footnotePopup.classList.remove('open')
     footnotePopup.replaceChildren()
+}
+
+const notifySelectionCleared = () => {
+    if (selectionTimer) {
+        clearTimeout(selectionTimer)
+        selectionTimer = null
+    }
+    if (hasActiveSelection) {
+        hasActiveSelection = false
+        backend?.onSelectionCleared()
+    }
+}
+
+const clearSelection = () => {
+    try { view?.deselect() } catch {}
+    notifySelectionCleared()
+}
+
+const createSVG = tag => document.createElementNS('http://www.w3.org/2000/svg', tag)
+
+const normalizeHighlightRects = (rawRects, vertical) => {
+    const filtered = []
+    for (const r of rawRects) {
+        if (!r || r.width <= 0.5 || r.height <= 0.5) continue
+        filtered.push({
+            left: r.left,
+            top: r.top,
+            right: r.left + r.width,
+            bottom: r.top + r.height,
+            width: r.width,
+            height: r.height,
+        })
+    }
+    if (filtered.length <= 1) return filtered
+
+    // Drop any container/block rect that strictly encloses another rect
+    // (Chromium's Range.getClientRects includes full <p> block boxes on
+    // multi-paragraph selections alongside the inner text line rects).
+    const leaf = filtered.filter((a, i) => {
+        const areaA = a.width * a.height
+        for (let j = 0; j < filtered.length; j++) {
+            if (i === j) continue
+            const b = filtered[j]
+            const areaB = b.width * b.height
+            if (areaA > areaB + 4
+                && a.left <= b.left + 2 && a.right >= b.right - 2
+                && a.top <= b.top + 2 && a.bottom >= b.bottom - 2) {
+                return false
+            }
+        }
+        return true
+    })
+
+    // Merge touching/overlapping inline rects on the same line so books that
+    // wrap sentences in <span>s draw one seamless highlight per line.
+    const sorted = leaf.slice().sort((a, b) =>
+        vertical
+            ? (Math.abs(a.left - b.left) > 3 ? a.left - b.left : a.top - b.top)
+            : (Math.abs(a.top - b.top) > 3 ? a.top - b.top : a.left - b.left)
+    )
+    const merged = []
+    for (const r of sorted) {
+        const prev = merged[merged.length - 1]
+        if (prev) {
+            if (!vertical
+                && Math.abs(prev.top - r.top) <= 3
+                && Math.abs(prev.bottom - r.bottom) <= 3
+                && r.left <= prev.right + 2) {
+                prev.left = Math.min(prev.left, r.left)
+                prev.right = Math.max(prev.right, r.right)
+                prev.top = Math.min(prev.top, r.top)
+                prev.bottom = Math.max(prev.bottom, r.bottom)
+                prev.width = prev.right - prev.left
+                prev.height = prev.bottom - prev.top
+                continue
+            }
+            if (vertical
+                && Math.abs(prev.left - r.left) <= 3
+                && Math.abs(prev.right - r.right) <= 3
+                && r.top <= prev.bottom + 2) {
+                prev.left = Math.min(prev.left, r.left)
+                prev.right = Math.max(prev.right, r.right)
+                prev.top = Math.min(prev.top, r.top)
+                prev.bottom = Math.max(prev.bottom, r.bottom)
+                prev.width = prev.right - prev.left
+                prev.height = prev.bottom - prev.top
+                continue
+            }
+        }
+        merged.push({ ...r })
+    }
+    return merged
+}
+
+const collectTextRects = (range, fallbackRects) => {
+    if (!range) return Array.from(fallbackRects ?? [])
+    try {
+        if (range.startContainer === range.endContainer
+            && range.startContainer.nodeType === Node.TEXT_NODE) {
+            return Array.from(range.getClientRects())
+        }
+        const root = range.commonAncestorContainer
+        const doc = root.ownerDocument || root
+        const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+        const sub = doc.createRange()
+        const out = []
+        let node
+        while ((node = walker.nextNode())) {
+            const len = node.length
+            if (len === 0) continue
+            if (range.comparePoint(node, len) < 0) continue
+            if (range.comparePoint(node, 0) > 0) continue
+            const start = node === range.startContainer ? range.startOffset : 0
+            const end = node === range.endContainer ? range.endOffset : len
+            if (end <= start) continue
+            sub.setStart(node, start)
+            sub.setEnd(node, end)
+            for (const r of sub.getClientRects()) {
+                if (r.width > 0.5 && r.height > 0.5)
+                    out.push(r)
+            }
+        }
+        if (out.length > 0) return out
+    } catch {}
+    return Array.from(fallbackRects ?? [])
+}
+
+const drawHighlight = (rects, options = {}) => {
+    const color = HIGHLIGHT_COLORS[options.color] ?? HIGHLIGHT_COLORS.yellow
+    const fillOpacity = currentStyle.light ? '0.34' : '0.28'
+    const vertical = options.writingMode === 'vertical-rl' || options.writingMode === 'vertical-lr'
+    const cleanRects = normalizeHighlightRects(collectTextRects(options.range, rects), vertical)
+
+    const root = createSVG('g')
+    // Apply opacity at the <g> level so touching/overlapping line rects
+    // composite as one flat layer and never double-blend.
+    const fillGroup = createSVG('g')
+    fillGroup.setAttribute('fill', color)
+    fillGroup.setAttribute('opacity', fillOpacity)
+    root.append(fillGroup)
+
+    let noteGroup = null
+    if (options.hasNote) {
+        noteGroup = createSVG('g')
+        noteGroup.setAttribute('fill', color)
+        noteGroup.setAttribute('opacity', '0.92')
+        root.append(noteGroup)
+    }
+
+    for (const { left, top, width, height } of cleanRects) {
+        const rect = createSVG('rect')
+        rect.setAttribute('x', left)
+        rect.setAttribute('y', top)
+        rect.setAttribute('width', width)
+        rect.setAttribute('height', height)
+        rect.setAttribute('rx', '2')
+        fillGroup.append(rect)
+        if (noteGroup) {
+            const bar = createSVG('rect')
+            if (vertical) {
+                bar.setAttribute('x', left + width - 2)
+                bar.setAttribute('y', top)
+                bar.setAttribute('width', '2')
+                bar.setAttribute('height', height)
+            } else {
+                bar.setAttribute('x', left)
+                bar.setAttribute('y', top + height - 2)
+                bar.setAttribute('width', width)
+                bar.setAttribute('height', '2')
+                bar.setAttribute('rx', '1')
+            }
+            noteGroup.append(bar)
+        }
+    }
+    return root
+}
+
+const rangeToViewportBox = (range, doc) => {
+    const fallback = { x: window.innerWidth / 2, y: window.innerHeight / 3, width: 0, height: 0 }
+    if (!range) return fallback
+    const frame = doc?.defaultView?.frameElement
+    const frameRect = frame ? frame.getBoundingClientRect() : { left: 0, top: 0 }
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const rawRects = Array.from(range.getClientRects?.() ?? [])
+        .filter(r => r.width > 0 && r.height > 0)
+        .map(r => ({
+            left: frameRect.left + r.left,
+            top: frameRect.top + r.top,
+            right: frameRect.left + r.right,
+            bottom: frameRect.top + r.bottom,
+        }))
+    const visible = rawRects.filter(r => r.right > 0 && r.left < vw && r.bottom > 0 && r.top < vh)
+    const list = visible.length ? visible : rawRects
+    if (!list.length) {
+        const b = range.getBoundingClientRect?.()
+        if (!b) return fallback
+        return {
+            x: frameRect.left + b.left,
+            y: frameRect.top + b.top,
+            width: b.width,
+            height: b.height,
+        }
+    }
+    let minL = Infinity, minT = Infinity, maxR = -Infinity, maxB = -Infinity
+    for (const r of list) {
+        if (r.left < minL) minL = r.left
+        if (r.top < minT) minT = r.top
+        if (r.right > maxR) maxR = r.right
+        if (r.bottom > maxB) maxB = r.bottom
+    }
+    // If a selection spans both columns of a two-page spread, anchor cleanly
+    // to its first visible line instead of floating over the empty gutter.
+    if (maxR - minL > vw * 0.55) {
+        const first = list[0]
+        return {
+            x: first.left,
+            y: first.top,
+            width: first.right - first.left,
+            height: first.bottom - first.top,
+        }
+    }
+    return { x: minL, y: minT, width: maxR - minL, height: maxB - minT }
+}
+
+const parseHighlightsList = highlightsInput => {
+    const map = new Map()
+    let list = highlightsInput
+    if (typeof highlightsInput === 'string') {
+        try { list = JSON.parse(highlightsInput) } catch { list = [] }
+    }
+    if (!Array.isArray(list)) return map
+    for (const item of list) {
+        if (!item?.cfi) continue
+        map.set(item.cfi, {
+            cfi: item.cfi,
+            color: item.color || 'yellow',
+            note: item.note || '',
+        })
+    }
+    return map
+}
+
+const applySectionHighlights = index => {
+    if (!view || highlightsByCfi.size === 0) return
+    for (const hl of highlightsByCfi.values()) {
+        try {
+            const resolved = view.resolveNavigation(hl.cfi)
+            if (resolved?.index === index) {
+                view.addAnnotation({
+                    value: hl.cfi,
+                    color: hl.color,
+                    hasNote: Boolean(hl.note && hl.note.trim().length > 0),
+                }).catch(() => {})
+            }
+        } catch {}
+    }
+}
+
+const redrawLoadedHighlights = () => {
+    const contents = view?.renderer?.getContents?.() ?? []
+    for (const item of contents) {
+        if (typeof item?.index === 'number')
+            applySectionHighlights(item.index)
+    }
+}
+
+const setHighlights = highlightsInput => {
+    const nextMap = parseHighlightsList(highlightsInput)
+    if (view) {
+        for (const cfi of highlightsByCfi.keys()) {
+            if (!nextMap.has(cfi))
+                view.deleteAnnotation({ value: cfi }).catch(() => {})
+        }
+        for (const [cfi, hl] of nextMap.entries()) {
+            const prev = highlightsByCfi.get(cfi)
+            const prevHasNote = Boolean(prev?.note && prev.note.trim().length > 0)
+            const nextHasNote = Boolean(hl.note && hl.note.trim().length > 0)
+            if (!prev || prev.color !== hl.color || prevHasNote !== nextHasNote) {
+                view.addAnnotation({
+                    value: cfi,
+                    color: hl.color,
+                    hasNote: nextHasNote,
+                }).catch(() => {})
+            }
+        }
+    }
+    highlightsByCfi = nextMap
+}
+
+const reportSelection = (doc, index) => {
+    selectionTimer = null
+    if (!view || showingCover) return
+    const sel = doc?.defaultView?.getSelection?.()
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+        notifySelectionCleared()
+        return
+    }
+    const text = sel.toString().replace(/\s+/g, ' ').trim()
+    if (!text) {
+        notifySelectionCleared()
+        return
+    }
+    try {
+        const range = sel.getRangeAt(0)
+        const cfi = view.getCFI(index, range)
+        if (!cfi) return
+        const info = view.getProgressOf?.(index, range)
+        const chapter = info?.tocItem?.label?.trim() || view.lastLocation?.tocItem?.label?.trim() || ''
+        const fraction = typeof view.lastLocation?.fraction === 'number' ? view.lastLocation.fraction : 0
+        const box = rangeToViewportBox(range, doc)
+        hasActiveSelection = true
+        backend?.onTextSelected(cfi, text, chapter, fraction, box.x, box.y, box.width, box.height)
+    } catch (err) {
+        console.error(err)
+    }
 }
 
 footnoteHandler.addEventListener('render', e => {
@@ -398,14 +724,19 @@ const applyViewSettings = () => {
 }
 
 const FORWARDED_KEYS = new Set([
-    'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End',
+    'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown',
     ' ', 'Escape', '?', '/', '+', '=', '-', '0', '[', ']',
-    'h', 'j', 'k', 'l', 'q', 't', 'b', 'm', 'c', 'f', 'a', 'g',
-    'H', 'J', 'K', 'L', 'Q', 'T', 'B', 'M', 'C', 'F', 'A', 'G',
+    'h', 'j', 'k', 'l', 'q', 't', 'b', 'n', 'm', 'c', 'f', 'a',
+    'H', 'J', 'K', 'L', 'Q', 'T', 'B', 'N', 'M', 'C', 'F', 'A',
 ])
 
 const handleKeydown = event => {
     if (event.altKey || event.metaKey) return
+    if (event.key === 'Escape' && hasActiveSelection) {
+        event.preventDefault()
+        clearSelection()
+        return
+    }
     if (footnotePopup.classList.contains('open') && event.key === 'Escape') {
         event.preventDefault()
         closeFootnote()
@@ -420,6 +751,10 @@ const handleKeydown = event => {
         backend?.onReaderKey(event.key, true, event.shiftKey)
         return
     }
+
+    if (event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight'
+        || event.key === 'Home' || event.key === 'End'))
+        return
 
     if (!event.ctrlKey && FORWARDED_KEYS.has(event.key)) {
         event.preventDefault()
@@ -443,9 +778,11 @@ const handleWheel = event => {
 document.addEventListener('keydown', handleKeydown)
 document.addEventListener('wheel', handleWheel, { passive: false })
 
-const openBook = async (url, lastLocation) => {
+const openBook = async (url, lastLocation, initialHighlightsJson) => {
     closeFootnote()
+    notifySelectionCleared()
     clearCover()
+    highlightsByCfi = parseHighlightsList(initialHighlightsJson)
     lastTotalLocations = 0
     activeSearchId++
     if (activeTransition) {
@@ -475,13 +812,51 @@ const openBook = async (url, lastLocation) => {
         view = document.createElement('foliate-view')
         document.body.append(view)
 
-        view.addEventListener('load', ({ detail: { doc } }) => {
+        view.addEventListener('load', ({ detail: { doc, index } }) => {
             doc.addEventListener('keydown', handleKeydown)
             doc.addEventListener('wheel', handleWheel, { passive: false })
+            doc.addEventListener('mousedown', () => {
+                notifySelectionCleared()
+            })
+            doc.addEventListener('mouseup', () => {
+                if (selectionTimer) clearTimeout(selectionTimer)
+                selectionTimer = setTimeout(() => reportSelection(doc, index), 15)
+            })
+            doc.addEventListener('keyup', event => {
+                if (event.shiftKey || event.key === 'Shift' || event.key.startsWith('Arrow')) {
+                    if (selectionTimer) clearTimeout(selectionTimer)
+                    selectionTimer = setTimeout(() => reportSelection(doc, index), 15)
+                }
+            })
             doc.addEventListener('click', () => {
                 if (footnotePopup.classList.contains('open'))
                     closeFootnote()
             })
+        })
+
+        view.addEventListener('draw-annotation', ({ detail: { draw, annotation, doc, range } }) => {
+            const writingMode = doc?.documentElement
+                ? getComputedStyle(doc.documentElement).writingMode : ''
+            draw(drawHighlight, {
+                color: annotation.color,
+                hasNote: Boolean(annotation.hasNote),
+                writingMode,
+                range,
+            })
+        })
+
+        view.addEventListener('create-overlay', ({ detail: { index } }) => {
+            queueMicrotask(() => applySectionHighlights(index))
+        })
+
+        view.addEventListener('show-annotation', ({ detail: { value, range } }) => {
+            const doc = range?.startContainer?.ownerDocument
+            const sel = doc?.defaultView?.getSelection?.()
+            if (sel && !sel.isCollapsed && sel.toString().trim().length > 0)
+                return
+            const box = rangeToViewportBox(range, doc)
+            notifySelectionCleared()
+            backend?.onHighlightActivated(value, box.x, box.y, box.width, box.height)
         })
 
         view.addEventListener('relocate', ({ detail }) => {
@@ -531,7 +906,9 @@ const openBook = async (url, lastLocation) => {
 
 const closeBook = () => {
     closeFootnote()
+    notifySelectionCleared()
     clearCover()
+    highlightsByCfi.clear()
     lastTotalLocations = 0
     activeSearchId++
     if (activeTransition) {
@@ -548,6 +925,7 @@ const closeBook = () => {
 const navigate = async action => {
     if (!view) return
     closeFootnote()
+    notifySelectionCleared()
     const isRtl = view.book?.dir === 'rtl'
     const normalized = action === 'left' ? (isRtl ? 'next' : 'prev')
         : action === 'right' ? (isRtl ? 'prev' : 'next')
@@ -582,6 +960,7 @@ const navigate = async action => {
 const goTo = target => {
     if (!view || !target) return
     closeFootnote()
+    notifySelectionCleared()
     if (target === COVER_TOKEN) {
         showCoverPage()
         return
@@ -593,6 +972,7 @@ const goTo = target => {
 const goToFraction = frac => {
     if (!view) return
     closeFootnote()
+    notifySelectionCleared()
     if (coverObjectUrl && frac <= 0.0001) {
         showCoverPage()
         return
@@ -602,8 +982,12 @@ const goToFraction = frac => {
 }
 
 const updateStyle = style => {
+    const lightChanged = style.light !== undefined && style.light !== currentStyle.light
     currentStyle = { ...currentStyle, ...style }
+    notifySelectionCleared()
     applyViewSettings()
+    if (lightChanged)
+        redrawLoadedHighlights()
 }
 
 const search = async query => {
@@ -667,6 +1051,8 @@ window.omaread = {
     updateStyle,
     search,
     clearSearch,
+    setHighlights,
+    clearSelection,
 }
 
 const initChannel = () => {

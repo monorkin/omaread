@@ -302,6 +302,56 @@ private slots:
         QCOMPARE(restored.bookmarks().size(), 0);
     }
 
+    void backendPersistsHighlightsAndNotes() {
+        QTemporaryDir dir;
+        const QString bookPath = dir.filePath("highlights.epub");
+        QVERIFY(write(bookPath, "PK\x03\x04dummy"));
+        const QString statePath = dir.filePath("state.json");
+
+        {
+            Backend backend(nullptr, nullptr, statePath);
+            backend.setStubReader(true);
+            QVERIFY(backend.openFile(bookPath));
+            backend.onBookLoaded("Meditations", "Marcus Aurelius", "[]");
+
+            // Add a later highlight first, then an earlier one; list sorts by book progress.
+            const QString cfi2 = backend.addHighlight("epubcfi(/6/6!/4/2,/1:0,/1:20)",
+                                                      "The obstacle is the way.",
+                                                      "blue", "Re-read this.", "Book V", 0.55);
+            const QString cfi1 = backend.addHighlight("epubcfi(/6/4!/4/2,/1:0,/1:18)",
+                                                      "You have power over your mind.",
+                                                      "green", "", "Book IV", 0.20);
+            QCOMPARE(cfi1, QString("epubcfi(/6/4!/4/2,/1:0,/1:18)"));
+            QCOMPARE(cfi2, QString("epubcfi(/6/6!/4/2,/1:0,/1:20)"));
+            QCOMPARE(backend.highlightColor(), QString("green"));
+            QCOMPARE(backend.highlights().size(), 2);
+            QCOMPARE(backend.highlights()[0].toMap().value("cfi").toString(), cfi1);
+            QCOMPARE(backend.highlights()[1].toMap().value("cfi").toString(), cfi2);
+
+            backend.updateHighlight(cfi1, "pink", "  Core stoic principle  ");
+            QCOMPARE(backend.highlightColor(), QString("pink"));
+            const QVariantMap updated = backend.highlightByCfi(cfi1);
+            QCOMPARE(updated.value("color").toString(), QString("pink"));
+            QCOMPARE(updated.value("note").toString(), QString("Core stoic principle"));
+            QVERIFY(backend.highlightsJson().contains("Core stoic principle"));
+        }
+
+        // Reopen and verify highlights, notes, order, and last-used color survived.
+        Backend restored(nullptr, nullptr, statePath);
+        restored.setStubReader(true);
+        QCOMPARE(restored.highlightColor(), QString("pink"));
+        QVERIFY(restored.openFile(bookPath));
+        QCOMPARE(restored.highlights().size(), 2);
+        QCOMPARE(restored.highlights()[0].toMap().value("note").toString(),
+                 QString("Core stoic principle"));
+        QCOMPARE(restored.highlights()[1].toMap().value("color").toString(),
+                 QString("blue"));
+
+        restored.removeHighlight("epubcfi(/6/4!/4/2,/1:0,/1:18)");
+        QCOMPARE(restored.highlights().size(), 1);
+        QVERIFY(restored.highlightByCfi("epubcfi(/6/4!/4/2,/1:0,/1:18)").isEmpty());
+    }
+
     void backendOpensDroppedUrlsAndUriLists() {
         QTemporaryDir dir;
         const QString bookPath = dir.filePath("My Novel.epub");
@@ -608,6 +658,74 @@ private slots:
         QCOMPARE(backend.pageColumns(), 2);
         QTest::keyClick(window, Qt::Key_B);
         QTRY_VERIFY(!ribbon->isVisible());
+
+        // N opens the Highlights sidebar tab, Escape closes it.
+        QTest::keyClick(window, Qt::Key_N);
+        QTRY_VERIFY(sidebar->isVisible());
+        QCOMPARE(window->property("sidebarTab").toInt(), 2);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!sidebar->isVisible());
+
+        // Selecting text shows the floating selection bar; clicking Note creates a
+        // highlight and opens the note popover where edits save on close and can be deleted.
+        auto *selectionPopover = item(window->contentItem(), "selectionPopover");
+        QVERIFY(selectionPopover);
+        QVERIFY(!selectionPopover->isVisible());
+        backend.onTextSelected("epubcfi(/6/2!/4/2,/1:0,/1:15)", "Call me Ishmael.",
+                               "Loomings", 0.15, 220, 260, 140, 22);
+        QTRY_VERIFY(selectionPopover->isVisible());
+
+        auto *noteBtn = item(selectionPopover, "selectionNoteButton");
+        QVERIFY(noteBtn);
+        QMetaObject::invokeMethod(noteBtn, "clicked");
+        QCOMPARE(backend.highlights().size(), 1);
+
+        auto *notePopover = window->findChild<QObject *>("notePopover");
+        QVERIFY(notePopover);
+        QTRY_VERIFY(notePopover->property("opened").toBool());
+        auto *noteContent = notePopover->property("contentItem").value<QQuickItem *>();
+        QVERIFY(noteContent);
+        auto *noteField = item(noteContent, "noteField");
+        QVERIFY(noteField);
+        noteField->setProperty("text", QString("Iconic opening line"));
+        auto *blueSwatch = item(noteContent, "editSwatch_blue");
+        QVERIFY(blueSwatch);
+        QMetaObject::invokeMethod(blueSwatch, "clicked");
+        auto *saveBtn = item(noteContent, "saveNoteButton");
+        QVERIFY(saveBtn);
+        QMetaObject::invokeMethod(saveBtn, "clicked");
+        QTRY_VERIFY(!notePopover->property("visible").toBool());
+
+        const QVariantMap savedHl = backend.highlightByCfi("epubcfi(/6/2!/4/2,/1:0,/1:15)");
+        QCOMPARE(savedHl.value("color").toString(), QString("blue"));
+        QCOMPARE(savedHl.value("note").toString(), QString("Iconic opening line"));
+
+        // Highlights search filters live across quote text, notes, and chapter names.
+        backend.addHighlight("epubcfi(/6/2!/4/4,/1:0,/1:18)", "The sea was calm.",
+                             "green", "Weather motif", "The Carpet-Bag", 0.30);
+        auto *hlSearch = item(window->contentItem(), "highlightSearchField");
+        auto *hlList = item(window->contentItem(), "highlightList");
+        QVERIFY(hlSearch);
+        QVERIFY(hlList);
+        QCOMPARE(hlList->property("count").toInt(), 2);
+        hlSearch->setProperty("text", QString("iconic opening"));
+        QCOMPARE(hlList->property("count").toInt(), 1);
+        hlSearch->setProperty("text", QString("carpet-bag"));
+        QCOMPARE(hlList->property("count").toInt(), 1);
+        hlSearch->setProperty("text", QString("nonexistent"));
+        QCOMPARE(hlList->property("count").toInt(), 0);
+        hlSearch->setProperty("text", QString(""));
+        QCOMPARE(hlList->property("count").toInt(), 2);
+        backend.removeHighlight("epubcfi(/6/2!/4/4,/1:0,/1:18)");
+
+        // Reopening the highlight and clicking delete removes it cleanly.
+        backend.onHighlightActivated("epubcfi(/6/2!/4/2,/1:0,/1:15)", 220, 260, 140, 22);
+        QTRY_VERIFY(notePopover->property("opened").toBool());
+        auto *deleteBtn = item(noteContent, "deleteHighlightButton");
+        QVERIFY(deleteBtn);
+        QMetaObject::invokeMethod(deleteBtn, "clicked");
+        QTRY_VERIFY(!notePopover->property("visible").toBool());
+        QCOMPARE(backend.highlights().size(), 0);
 
         // ? opens shortcuts overlay, Escape closes it without leaving the book.
         auto *help = window->findChild<QObject *>("help");

@@ -26,6 +26,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool bookmarked READ bookmarked NOTIFY bookmarksChanged)
     Q_PROPERTY(QVariantList toc READ toc NOTIFY tocChanged)
     Q_PROPERTY(QVariantList bookmarks READ bookmarks NOTIFY bookmarksChanged)
+    Q_PROPERTY(QVariantList highlights READ highlights NOTIFY highlightsChanged)
     Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchChanged)
     Q_PROPERTY(bool searching READ searching NOTIFY searchChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorChanged)
@@ -38,6 +39,7 @@ class Backend : public QObject {
     Q_PROPERTY(int pageColumns READ pageColumns WRITE setPageColumns NOTIFY styleChanged)
     Q_PROPERTY(QString pageTransition READ pageTransition WRITE setPageTransition NOTIFY styleChanged)
     Q_PROPERTY(bool justify READ justify WRITE setJustify NOTIFY styleChanged)
+    Q_PROPERTY(QString highlightColor READ highlightColor WRITE setHighlightColor NOTIFY styleChanged)
 
     Q_PROPERTY(bool stubReader READ stubReader WRITE setStubReader NOTIFY stubReaderChanged)
 
@@ -62,6 +64,7 @@ public:
     bool bookmarked() const;
     QVariantList toc() const { return m_toc; }
     QVariantList bookmarks() const { return m_bookmarks; }
+    QVariantList highlights() const { return m_highlights; }
     QVariantList searchResults() const { return m_searchResults; }
     bool searching() const { return m_searching; }
     QString errorMessage() const { return m_errorMessage; }
@@ -74,6 +77,7 @@ public:
     int pageColumns() const { return m_pageColumns; }
     QString pageTransition() const { return m_pageTransition; }
     bool justify() const { return m_justify; }
+    QString highlightColor() const { return m_highlightColor; }
     bool stubReader() const { return m_stubReader; }
 
     void setFontSize(int size);
@@ -84,6 +88,7 @@ public:
     void setPageColumns(int columns);
     void setPageTransition(const QString &transition);
     void setJustify(bool justify);
+    void setHighlightColor(const QString &color);
     void setStubReader(bool stub);
 
     Q_INVOKABLE void pickBook();
@@ -111,6 +116,16 @@ public:
     Q_INVOKABLE void toggleBookmark();
     Q_INVOKABLE void removeBookmark(const QString &cfi);
 
+    Q_INVOKABLE QString addHighlight(const QString &cfi, const QString &text,
+                                     const QString &color, const QString &note,
+                                     const QString &chapter, double progress);
+    Q_INVOKABLE void updateHighlight(const QString &cfi, const QString &color, const QString &note);
+    Q_INVOKABLE void removeHighlight(const QString &cfi);
+    Q_INVOKABLE QVariantMap highlightByCfi(const QString &cfi) const;
+    Q_INVOKABLE QString highlightsJson() const;
+    Q_INVOKABLE void copyText(const QString &text) const;
+    Q_INVOKABLE void clearReaderSelection();
+
     Q_INVOKABLE void startSearch(const QString &query);
     Q_INVOKABLE void clearSearch();
     Q_INVOKABLE void dismissError();
@@ -124,6 +139,11 @@ public:
     Q_INVOKABLE void onBookError(const QString &message);
     Q_INVOKABLE void onSearchResultBatch(const QString &resultsJson, bool done);
     Q_INVOKABLE void onReaderKey(const QString &key, bool ctrl, bool shift);
+    Q_INVOKABLE void onTextSelected(const QString &cfi, const QString &text, const QString &chapter,
+                                    double progress, double x, double y, double width, double height);
+    Q_INVOKABLE void onSelectionCleared();
+    Q_INVOKABLE void onHighlightActivated(const QString &cfi, double x, double y,
+                                          double width, double height);
 
     static bool isSupportedBookPath(const QString &path);
 
@@ -133,6 +153,7 @@ signals:
     void locationChanged();
     void tocChanged();
     void bookmarksChanged();
+    void highlightsChanged();
     void searchChanged();
     void errorChanged();
     void styleChanged();
@@ -145,7 +166,13 @@ signals:
     void readerGoToFraction(double fraction);
     void readerSearchRequested(const QString &query);
     void readerClearSearchRequested();
+    void readerHighlightsChanged(const QString &highlightsJson);
+    void readerClearSelectionRequested();
     void shortcutFromReader(const QString &key, bool ctrl, bool shift);
+    void textSelected(const QString &cfi, const QString &text, const QString &chapter,
+                      double progress, double x, double y, double width, double height);
+    void selectionCleared();
+    void highlightActivated(const QString &cfi, double x, double y, double width, double height);
 
 private:
     void loadState();
@@ -153,6 +180,7 @@ private:
     void setError(const QString &message);
     void saveCurrentPosition();
     void reloadCurrentBookmarks();
+    void reloadCurrentHighlights();
 
     BookSchemeHandler *m_schemeHandler = nullptr;
     FilePicker *m_filePicker = nullptr;
@@ -176,8 +204,10 @@ private:
 
     QVariantList m_toc;
     QVariantList m_bookmarks;
+    QVariantList m_highlights;
     QVariantMap m_positionsByBook;
     QVariantMap m_bookmarksByBook;
+    QVariantMap m_highlightsByBook;
     QVariantList m_searchResults;
     bool m_searching = false;
     QString m_errorMessage;
@@ -190,4 +220,5 @@ private:
     int m_pageColumns = 2;
     QString m_pageTransition = QStringLiteral("none");
     bool m_justify = true;
+    QString m_highlightColor = QStringLiteral("yellow");
 };

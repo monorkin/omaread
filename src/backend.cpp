@@ -1,5 +1,6 @@
 #include "backend.h"
 
+#include <QClipboard>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -7,6 +8,7 @@
 #include <QFont>
 #include <QFontDatabase>
 #include <QFontInfo>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -30,6 +32,24 @@ QString normalizeLocalPath(const QString &pathOrUrl) {
     if (url.isLocalFile())
         return QFileInfo(url.toLocalFile()).absoluteFilePath();
     return QFileInfo(pathOrUrl).absoluteFilePath();
+}
+
+bool isValidHighlightColor(const QString &color) {
+    return color == QStringLiteral("yellow") || color == QStringLiteral("green")
+        || color == QStringLiteral("blue") || color == QStringLiteral("pink");
+}
+
+void sortHighlightsInBookOrder(QVariantList &list) {
+    std::stable_sort(list.begin(), list.end(), [](const QVariant &a, const QVariant &b) {
+        const QVariantMap ma = a.toMap();
+        const QVariantMap mb = b.toMap();
+        const double pa = ma.value(QStringLiteral("progress")).toDouble();
+        const double pb = mb.value(QStringLiteral("progress")).toDouble();
+        if (std::abs(pa - pb) > 1e-6)
+            return pa < pb;
+        return ma.value(QStringLiteral("createdAt")).toLongLong()
+             < mb.value(QStringLiteral("createdAt")).toLongLong();
+    });
 }
 } // namespace
 
@@ -159,6 +179,14 @@ void Backend::setJustify(bool justify) {
     emit styleChanged();
 }
 
+void Backend::setHighlightColor(const QString &color) {
+    if (!isValidHighlightColor(color) || m_highlightColor == color)
+        return;
+    m_highlightColor = color;
+    saveState();
+    emit styleChanged();
+}
+
 void Backend::setStubReader(bool stub) {
     if (m_stubReader == stub)
         return;
@@ -220,13 +248,16 @@ bool Backend::openFile(const QString &pathOrUrl) {
 
     m_loading = !m_stubReader;
     reloadCurrentBookmarks();
+    reloadCurrentHighlights();
 
     emit bookChanged();
     emit loadingChanged();
     emit locationChanged();
     emit tocChanged();
     emit bookmarksChanged();
+    emit highlightsChanged();
     emit searchChanged();
+    emit selectionCleared();
 
     if (m_readerReady && !m_stubReader)
         emit readerOpenRequested(m_bookUrl, m_currentCfi);
@@ -343,6 +374,142 @@ void Backend::removeBookmark(const QString &cfi) {
             return;
         }
     }
+}
+
+QString Backend::addHighlight(const QString &cfi, const QString &text, const QString &color,
+                              const QString &note, const QString &chapter, double progress) {
+    if (m_bookPath.isEmpty() || cfi.isEmpty())
+        return {};
+
+    const QString chosenColor = isValidHighlightColor(color) ? color : m_highlightColor;
+    if (chosenColor != m_highlightColor) {
+        m_highlightColor = chosenColor;
+        emit styleChanged();
+    }
+
+    const QString cleanText = text.simplified();
+    const QString cleanNote = note.trimmed();
+    const QString cleanChapter = chapter.trimmed().isEmpty()
+        ? (m_chapterTitle.isEmpty() ? m_bookTitle : m_chapterTitle)
+        : chapter.trimmed();
+    const double clampedProgress = std::clamp(progress, 0.0, 1.0);
+
+    bool updated = false;
+    for (int i = 0; i < m_highlights.size(); ++i) {
+        QVariantMap existing = m_highlights[i].toMap();
+        if (existing.value(QStringLiteral("cfi")).toString() == cfi) {
+            existing.insert(QStringLiteral("color"), chosenColor);
+            if (!cleanText.isEmpty())
+                existing.insert(QStringLiteral("text"), cleanText);
+            if (!cleanNote.isEmpty())
+                existing.insert(QStringLiteral("note"), cleanNote);
+            m_highlights[i] = existing;
+            updated = true;
+            break;
+        }
+    }
+
+    if (!updated) {
+        QVariantMap hl;
+        hl.insert(QStringLiteral("cfi"), cfi);
+        hl.insert(QStringLiteral("text"), cleanText);
+        hl.insert(QStringLiteral("note"), cleanNote);
+        hl.insert(QStringLiteral("color"), chosenColor);
+        hl.insert(QStringLiteral("chapter"), cleanChapter);
+        hl.insert(QStringLiteral("progress"), clampedProgress);
+        hl.insert(QStringLiteral("createdAt"), QDateTime::currentSecsSinceEpoch());
+        m_highlights.append(hl);
+        sortHighlightsInBookOrder(m_highlights);
+    }
+
+    m_highlightsByBook.insert(m_bookPath, m_highlights);
+    saveState();
+    emit highlightsChanged();
+    emit readerHighlightsChanged(highlightsJson());
+    emit readerClearSelectionRequested();
+    return cfi;
+}
+
+void Backend::updateHighlight(const QString &cfi, const QString &color, const QString &note) {
+    if (m_bookPath.isEmpty() || cfi.isEmpty())
+        return;
+
+    for (int i = 0; i < m_highlights.size(); ++i) {
+        QVariantMap hl = m_highlights[i].toMap();
+        if (hl.value(QStringLiteral("cfi")).toString() != cfi)
+            continue;
+
+        bool changed = false;
+        if (isValidHighlightColor(color) && hl.value(QStringLiteral("color")).toString() != color) {
+            hl.insert(QStringLiteral("color"), color);
+            changed = true;
+            if (m_highlightColor != color) {
+                m_highlightColor = color;
+                emit styleChanged();
+            }
+        }
+        const QString cleanNote = note.trimmed();
+        if (hl.value(QStringLiteral("note")).toString() != cleanNote) {
+            hl.insert(QStringLiteral("note"), cleanNote);
+            changed = true;
+        }
+        if (changed) {
+            m_highlights[i] = hl;
+            m_highlightsByBook.insert(m_bookPath, m_highlights);
+            saveState();
+            emit highlightsChanged();
+            emit readerHighlightsChanged(highlightsJson());
+        }
+        return;
+    }
+}
+
+void Backend::removeHighlight(const QString &cfi) {
+    if (m_bookPath.isEmpty() || cfi.isEmpty())
+        return;
+    for (int i = m_highlights.size() - 1; i >= 0; --i) {
+        if (m_highlights[i].toMap().value(QStringLiteral("cfi")).toString() == cfi) {
+            m_highlights.removeAt(i);
+            m_highlightsByBook.insert(m_bookPath, m_highlights);
+            saveState();
+            emit highlightsChanged();
+            emit readerHighlightsChanged(highlightsJson());
+            return;
+        }
+    }
+}
+
+QVariantMap Backend::highlightByCfi(const QString &cfi) const {
+    for (const QVariant &entry : m_highlights) {
+        const QVariantMap map = entry.toMap();
+        if (map.value(QStringLiteral("cfi")).toString() == cfi)
+            return map;
+    }
+    return {};
+}
+
+QString Backend::highlightsJson() const {
+    QJsonArray arr;
+    for (const QVariant &entry : m_highlights) {
+        const QVariantMap m = entry.toMap();
+        QJsonObject obj;
+        obj.insert(QStringLiteral("cfi"), m.value(QStringLiteral("cfi")).toString());
+        obj.insert(QStringLiteral("color"), m.value(QStringLiteral("color")).toString());
+        obj.insert(QStringLiteral("note"), m.value(QStringLiteral("note")).toString());
+        arr.append(obj);
+    }
+    return QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
+}
+
+void Backend::copyText(const QString &text) const {
+    if (text.isEmpty())
+        return;
+    if (QClipboard *clipboard = QGuiApplication::clipboard())
+        clipboard->setText(text);
+}
+
+void Backend::clearReaderSelection() {
+    emit readerClearSelectionRequested();
 }
 
 void Backend::startSearch(const QString &query) {
@@ -476,6 +643,25 @@ void Backend::onReaderKey(const QString &key, bool ctrl, bool shift) {
     emit shortcutFromReader(key, ctrl, shift);
 }
 
+void Backend::onTextSelected(const QString &cfi, const QString &text, const QString &chapter,
+                             double progress, double x, double y, double width, double height) {
+    if (cfi.isEmpty() || text.trimmed().isEmpty())
+        return;
+    emit textSelected(cfi, text.simplified(), chapter.trimmed(),
+                      std::clamp(progress, 0.0, 1.0), x, y, width, height);
+}
+
+void Backend::onSelectionCleared() {
+    emit selectionCleared();
+}
+
+void Backend::onHighlightActivated(const QString &cfi, double x, double y,
+                                   double width, double height) {
+    if (cfi.isEmpty() || highlightByCfi(cfi).isEmpty())
+        return;
+    emit highlightActivated(cfi, x, y, width, height);
+}
+
 void Backend::setError(const QString &message) {
     if (m_errorMessage == message)
         return;
@@ -494,6 +680,12 @@ void Backend::reloadCurrentBookmarks() {
     m_bookmarks = m_bookPath.isEmpty()
                       ? QVariantList()
                       : m_bookmarksByBook.value(m_bookPath).toList();
+}
+
+void Backend::reloadCurrentHighlights() {
+    m_highlights = m_bookPath.isEmpty()
+                       ? QVariantList()
+                       : m_highlightsByBook.value(m_bookPath).toList();
 }
 
 void Backend::loadState() {
@@ -538,6 +730,11 @@ void Backend::loadState() {
     }
     if (style.contains(QStringLiteral("justify")))
         m_justify = style.value(QStringLiteral("justify")).toBool(true);
+    if (style.contains(QStringLiteral("highlightColor"))) {
+        const QString c = style.value(QStringLiteral("highlightColor")).toString();
+        if (isValidHighlightColor(c))
+            m_highlightColor = c;
+    }
 
     m_positionsByBook.clear();
     const QJsonObject positionsObj = root.value(QStringLiteral("positions")).toObject();
@@ -564,6 +761,30 @@ void Backend::loadState() {
         }
         m_bookmarksByBook.insert(it.key(), list);
     }
+
+    m_highlightsByBook.clear();
+    const QJsonObject highlightsObj = root.value(QStringLiteral("highlights")).toObject();
+    for (auto it = highlightsObj.begin(); it != highlightsObj.end(); ++it) {
+        QVariantList list;
+        for (const QJsonValue &val : it.value().toArray()) {
+            const QJsonObject obj = val.toObject();
+            const QString cfi = obj.value(QStringLiteral("cfi")).toString();
+            if (cfi.isEmpty())
+                continue;
+            QVariantMap hl;
+            hl.insert(QStringLiteral("cfi"), cfi);
+            hl.insert(QStringLiteral("text"), obj.value(QStringLiteral("text")).toString());
+            hl.insert(QStringLiteral("note"), obj.value(QStringLiteral("note")).toString());
+            const QString color = obj.value(QStringLiteral("color")).toString();
+            hl.insert(QStringLiteral("color"), isValidHighlightColor(color) ? color : QStringLiteral("yellow"));
+            hl.insert(QStringLiteral("chapter"), obj.value(QStringLiteral("chapter")).toString());
+            hl.insert(QStringLiteral("progress"), obj.value(QStringLiteral("progress")).toDouble());
+            hl.insert(QStringLiteral("createdAt"), obj.value(QStringLiteral("createdAt")).toInteger());
+            list.append(hl);
+        }
+        sortHighlightsInBookOrder(list);
+        m_highlightsByBook.insert(it.key(), list);
+    }
 }
 
 void Backend::saveState() const {
@@ -579,6 +800,7 @@ void Backend::saveState() const {
     style.insert(QStringLiteral("pageColumns"), m_pageColumns);
     style.insert(QStringLiteral("pageTransition"), m_pageTransition);
     style.insert(QStringLiteral("justify"), m_justify);
+    style.insert(QStringLiteral("highlightColor"), m_highlightColor);
 
     QJsonObject positionsObj;
     for (auto it = m_positionsByBook.begin(); it != m_positionsByBook.end(); ++it) {
@@ -605,10 +827,30 @@ void Backend::saveState() const {
             bookmarksObj.insert(it.key(), arr);
     }
 
+    QJsonObject highlightsObj;
+    for (auto it = m_highlightsByBook.begin(); it != m_highlightsByBook.end(); ++it) {
+        QJsonArray arr;
+        for (const QVariant &item : it.value().toList()) {
+            const QVariantMap m = item.toMap();
+            QJsonObject obj;
+            obj.insert(QStringLiteral("cfi"), m.value(QStringLiteral("cfi")).toString());
+            obj.insert(QStringLiteral("text"), m.value(QStringLiteral("text")).toString());
+            obj.insert(QStringLiteral("note"), m.value(QStringLiteral("note")).toString());
+            obj.insert(QStringLiteral("color"), m.value(QStringLiteral("color")).toString());
+            obj.insert(QStringLiteral("chapter"), m.value(QStringLiteral("chapter")).toString());
+            obj.insert(QStringLiteral("progress"), m.value(QStringLiteral("progress")).toDouble());
+            obj.insert(QStringLiteral("createdAt"), m.value(QStringLiteral("createdAt")).toLongLong());
+            arr.append(obj);
+        }
+        if (!arr.isEmpty())
+            highlightsObj.insert(it.key(), arr);
+    }
+
     QJsonObject root;
     root.insert(QStringLiteral("style"), style);
     root.insert(QStringLiteral("positions"), positionsObj);
     root.insert(QStringLiteral("bookmarks"), bookmarksObj);
+    root.insert(QStringLiteral("highlights"), highlightsObj);
 
     QSaveFile file(m_statePath);
     file.setDirectWriteFallback(false);

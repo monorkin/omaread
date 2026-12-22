@@ -28,9 +28,35 @@ ApplicationWindow {
     // a file is instant; once loaded, keep it warm across books.
     property bool readerEverOpened: false
     property bool sidebarOpen: false
-    // 0 = Contents, 1 = Bookmarks, 2 = Search
+    // 0 = Contents, 1 = Bookmarks, 2 = Highlights, 3 = Search
     property int sidebarTab: 0
-    readonly property bool typing: searchField.activeFocus
+    property string lastBookPath: ""
+    readonly property bool typing: searchField.activeFocus || highlightSearchField.activeFocus || noteField.activeFocus
+
+    property bool hasSelection: false
+    property string selectionCfi: ""
+    property string selectionText: ""
+    property string selectionChapter: ""
+    property real selectionProgress: 0
+    property real selectionX: 0
+    property real selectionY: 0
+    property real selectionWidth: 0
+    property real selectionHeight: 0
+
+    readonly property var highlightColors: [
+        { id: "yellow", hex: "#f5c542", label: qsTr("Yellow") },
+        { id: "green", hex: "#4caf7d", label: qsTr("Green") },
+        { id: "blue", hex: "#5b9bd5", label: qsTr("Blue") },
+        { id: "pink", hex: "#e06c9f", label: qsTr("Pink") }
+    ]
+
+    function highlightHex(colorId) {
+        for (let i = 0; i < highlightColors.length; ++i) {
+            if (highlightColors[i].id === colorId)
+                return highlightColors[i].hex
+        }
+        return "#f5c542"
+    }
 
     readonly property color panelColor: theme.colors.lighter_background || (theme.light ? Qt.darker(theme.background, 1.04) : Qt.lighter(theme.background, 1.15))
     readonly property color borderColor: theme.colors.selection || (theme.light ? Qt.darker(theme.background, 1.15) : Qt.lighter(theme.background, 1.35))
@@ -44,18 +70,63 @@ ApplicationWindow {
     function openSearch() {
         if (!backend.hasBook)
             return
-        win.sidebarTab = 2
+        win.sidebarTab = 3
         win.sidebarOpen = true
         searchField.forceActiveFocus()
         searchField.selectAll()
     }
 
+    function toggleHighlights() {
+        if (!backend.hasBook)
+            return
+        if (win.sidebarOpen && win.sidebarTab === 2) {
+            win.sidebarOpen = false
+        } else {
+            win.sidebarTab = 2
+            win.sidebarOpen = true
+        }
+    }
+
+    function openNoteEditor(cfi, anchorX, anchorY, anchorW, anchorH) {
+        const hl = backend.highlightByCfi(cfi)
+        if (!hl || !hl.cfi)
+            return
+        notePopover.deleting = false
+        notePopover.highlightCfi = hl.cfi
+        notePopover.highlightText = hl.text || ""
+        notePopover.highlightColor = hl.color || "yellow"
+        noteField.text = hl.note || ""
+
+        const popW = 324
+        const popH = Math.max(210, notePopover.implicitHeight)
+        if (anchorX >= 0 && anchorY >= 0) {
+            notePopover.x = Math.max(12, Math.min(bookCanvas.width - popW - 12,
+                                                  Math.round(anchorX + anchorW / 2 - popW / 2)))
+            const below = Math.round(anchorY + anchorH + 10)
+            const above = Math.round(anchorY - popH - 10)
+            notePopover.y = (below + popH <= bookCanvas.height - 12)
+                            ? below
+                            : Math.max(12, Math.min(bookCanvas.height - popH - 12, above))
+        } else {
+            notePopover.x = Math.max(12, Math.round((bookCanvas.width - popW) / 2))
+            notePopover.y = Math.min(48, Math.max(12, Math.round((bookCanvas.height - popH) / 3)))
+        }
+        notePopover.open()
+        noteField.forceActiveFocus()
+        noteField.cursorPosition = noteField.length
+    }
+
     function handleEscape() {
         if (help.opened)
             help.close()
+        else if (notePopover.opened)
+            notePopover.close()
         else if (typographyPopup.opened)
             typographyPopup.close()
-        else if (win.sidebarOpen)
+        else if (win.hasSelection) {
+            win.hasSelection = false
+            backend.clearReaderSelection()
+        } else if (win.sidebarOpen)
             win.sidebarOpen = false
     }
 
@@ -87,6 +158,7 @@ ApplicationWindow {
         else if (lower === "h" || lower === "k") backend.prevPage()
         else if (lower === "t") win.sidebarOpen = !win.sidebarOpen
         else if (lower === "b") backend.toggleBookmark()
+        else if (lower === "n") win.toggleHighlights()
         else if (lower === "a") typographyPopup.opened ? typographyPopup.close() : typographyPopup.open()
         else if (lower === "f") backend.cycleFontFamily()
         else if (lower === "m") backend.togglePaginated()
@@ -100,9 +172,31 @@ ApplicationWindow {
         target: backend
         function onBookChanged() {
             win.ensureReaderLoaded()
+            if (backend.bookPath !== win.lastBookPath) {
+                win.lastBookPath = backend.bookPath
+                highlightSearchField.text = ""
+            }
         }
         function onShortcutFromReader(key, ctrl, shift) {
             win.handleForwardedKey(key, ctrl, shift)
+        }
+        function onTextSelected(cfi, text, chapter, progress, x, y, width, height) {
+            win.selectionCfi = cfi
+            win.selectionText = text
+            win.selectionChapter = chapter
+            win.selectionProgress = progress
+            win.selectionX = x
+            win.selectionY = y
+            win.selectionWidth = width
+            win.selectionHeight = height
+            win.hasSelection = true
+        }
+        function onSelectionCleared() {
+            win.hasSelection = false
+        }
+        function onHighlightActivated(cfi, x, y, width, height) {
+            win.hasSelection = false
+            win.openNoteEditor(cfi, x, y, width, height)
         }
     }
 
@@ -130,11 +224,16 @@ ApplicationWindow {
     Shortcut { sequence: "/"; enabled: !win.typing && backend.hasBook; onActivated: win.openSearch() }
     Shortcut { sequence: "Ctrl+F"; enabled: backend.hasBook; onActivated: win.openSearch() }
     Shortcut { sequence: "B"; enabled: !win.typing && backend.hasBook; onActivated: backend.toggleBookmark() }
+    Shortcut { sequence: "N"; enabled: !win.typing && backend.hasBook; onActivated: win.toggleHighlights() }
     Shortcut { sequence: "A"; enabled: !win.typing && backend.hasBook; onActivated: typographyPopup.opened ? typographyPopup.close() : typographyPopup.open() }
     Shortcut { sequence: "+"; enabled: !win.typing && backend.hasBook; onActivated: backend.increaseFontSize() }
     Shortcut { sequence: "="; enabled: !win.typing && backend.hasBook; onActivated: backend.increaseFontSize() }
     Shortcut { sequence: "-"; enabled: !win.typing && backend.hasBook; onActivated: backend.decreaseFontSize() }
     Shortcut { sequence: "0"; enabled: !win.typing && backend.hasBook; onActivated: backend.resetFontSize() }
+    Shortcut { sequence: "Ctrl++"; enabled: backend.hasBook; onActivated: backend.increaseFontSize() }
+    Shortcut { sequence: "Ctrl+="; enabled: backend.hasBook; onActivated: backend.increaseFontSize() }
+    Shortcut { sequence: "Ctrl+-"; enabled: backend.hasBook; onActivated: backend.decreaseFontSize() }
+    Shortcut { sequence: "Ctrl+0"; enabled: backend.hasBook; onActivated: backend.resetFontSize() }
     Shortcut { sequence: "F"; enabled: !win.typing && backend.hasBook; onActivated: backend.cycleFontFamily() }
     Shortcut { sequence: "M"; enabled: !win.typing && backend.hasBook; onActivated: backend.togglePaginated() }
     Shortcut { sequence: "C"; enabled: !win.typing && backend.hasBook && backend.paginated; onActivated: backend.togglePageColumns() }
@@ -212,6 +311,23 @@ ApplicationWindow {
                     }
 
                     ToolButton {
+                        id: highlightsButton
+                        objectName: "highlightsButton"
+                        visible: backend.hasBook
+                        display: AbstractButton.IconOnly
+                        icon.source: "qrc:/icons/highlights.svg"
+                        icon.width: 18
+                        icon.height: 18
+                        icon.color: (win.sidebarOpen && win.sidebarTab === 2) ? theme.accent : theme.foreground
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: Math.min(4, theme.radius)
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 400
+                        ToolTip.text: qsTr("Highlights")
+                        onClicked: win.toggleHighlights()
+                    }
+
+                    ToolButton {
                         id: searchButton
                         objectName: "searchButton"
                         visible: backend.hasBook
@@ -219,7 +335,7 @@ ApplicationWindow {
                         icon.source: "qrc:/icons/search.svg"
                         icon.width: 18
                         icon.height: 18
-                        icon.color: (win.sidebarOpen && win.sidebarTab === 2) ? theme.accent : theme.foreground
+                        icon.color: (win.sidebarOpen && win.sidebarTab === 3) ? theme.accent : theme.foreground
                         focusPolicy: Qt.NoFocus
                         Material.roundedScale: Math.min(4, theme.radius)
                         ToolTip.visible: hovered
@@ -365,11 +481,11 @@ ApplicationWindow {
                         anchors.fill: parent
                         spacing: 0
 
-                        // Collapsible left sidebar: Contents, Bookmarks, Search.
+                        // Collapsible left sidebar: Contents, Bookmarks, Highlights, Search.
                         Rectangle {
                             id: sidebar
                             objectName: "sidebar"
-                            Layout.preferredWidth: win.sidebarOpen ? 300 : 0
+                            Layout.preferredWidth: win.sidebarOpen ? 320 : 0
                             Layout.fillHeight: true
                             visible: win.sidebarOpen
                             color: win.panelColor
@@ -380,39 +496,85 @@ ApplicationWindow {
                                 anchors.margins: 12
                                 spacing: 10
 
-                                RowLayout {
+                                Rectangle {
                                     Layout.fillWidth: true
-                                    spacing: 4
+                                    Layout.preferredHeight: 34
+                                    radius: Math.min(4, theme.radius)
+                                    color: theme.background
+                                    border.color: win.borderColor
 
-                                    Repeater {
-                                        model: [
-                                            qsTr("Contents"),
-                                            qsTr("Bookmarks"),
-                                            qsTr("Search")
-                                        ]
-                                        delegate: Button {
-                                            required property int index
-                                            required property string modelData
-                                            Layout.fillWidth: true
-                                            text: modelData
-                                            flat: win.sidebarTab !== index
-                                            highlighted: win.sidebarTab === index
-                                            focusPolicy: Qt.NoFocus
-                                            Material.roundedScale: Math.min(4, theme.radius)
-                                            onClicked: {
-                                                win.sidebarTab = index
-                                                if (index === 2)
-                                                    searchField.forceActiveFocus()
-                                            }
-                                            contentItem: Label {
-                                                text: modelData
-                                                font.pixelSize: 12
-                                                color: win.sidebarTab === index ? theme.accentForeground : theme.foreground
-                                                horizontalAlignment: Text.AlignHCenter
-                                                verticalAlignment: Text.AlignVCenter
-                                                elide: Text.ElideRight
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 3
+                                        spacing: 2
+
+                                        Repeater {
+                                            model: [
+                                                { icon: "qrc:/icons/contents.svg", label: qsTr("Contents") },
+                                                { icon: "qrc:/icons/bookmark.svg", label: qsTr("Bookmarks") },
+                                                { icon: "qrc:/icons/highlights.svg", label: qsTr("Highlights") },
+                                                { icon: "qrc:/icons/search.svg", label: qsTr("Search") }
+                                            ]
+                                            delegate: ToolButton {
+                                                id: sidebarTabBtn
+                                                required property int index
+                                                required property var modelData
+                                                readonly property bool selected: win.sidebarTab === index
+                                                objectName: "sidebarTab_" + index
+                                                Layout.fillWidth: true
+                                                Layout.preferredWidth: 1
+                                                Layout.fillHeight: true
+                                                padding: 0
+                                                focusPolicy: Qt.NoFocus
+                                                display: AbstractButton.IconOnly
+                                                icon.source: modelData.icon
+                                                icon.width: 16
+                                                icon.height: 16
+                                                icon.color: selected ? theme.accentForeground : theme.foreground
+                                                ToolTip.visible: hovered
+                                                ToolTip.delay: 400
+                                                ToolTip.text: modelData.label
+                                                onClicked: {
+                                                    win.sidebarTab = index
+                                                    if (index === 3)
+                                                        searchField.forceActiveFocus()
+                                                }
+                                                background: Rectangle {
+                                                    radius: Math.max(0, Math.min(3, theme.radius - 1))
+                                                    color: sidebarTabBtn.selected ? theme.accent
+                                                         : (sidebarTabBtn.hovered ? win.borderColor : "transparent")
+                                                }
                                             }
                                         }
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: win.sidebarTab === 0 ? qsTr("Contents")
+                                            : win.sidebarTab === 1 ? qsTr("Bookmarks")
+                                            : win.sidebarTab === 2 ? qsTr("Highlights")
+                                            : qsTr("Search")
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        color: theme.foreground
+                                        opacity: 0.78
+                                    }
+
+                                    Label {
+                                        visible: (win.sidebarTab === 1 && bookmarkList.count > 0)
+                                                 || (win.sidebarTab === 2 && backend.highlights.length > 0)
+                                        text: win.sidebarTab === 1
+                                              ? String(bookmarkList.count)
+                                              : (highlightSearchField.text.trim().length > 0
+                                                 ? highlightList.count + " / " + backend.highlights.length
+                                                 : String(backend.highlights.length))
+                                        font.pixelSize: 11
+                                        color: win.mutedColor
                                     }
                                 }
 
@@ -520,7 +682,259 @@ ApplicationWindow {
                                         }
                                     }
 
-                                    // Tab 2: Search.
+                                    // Tab 2: Highlights & Notes.
+                                    Item {
+                                        id: highlightsTab
+
+                                        readonly property var filteredHighlights: {
+                                            const all = backend.highlights || []
+                                            const q = highlightSearchField.text.trim().toLowerCase()
+                                            if (q.length === 0)
+                                                return all
+                                            const terms = q.split(/\s+/)
+                                            const out = []
+                                            for (let i = 0; i < all.length; ++i) {
+                                                const hl = all[i]
+                                                const hay = ((hl.text || "") + " " + (hl.note || "") + " " + (hl.chapter || "")).toLowerCase()
+                                                let matched = true
+                                                for (let j = 0; j < terms.length; ++j) {
+                                                    if (hay.indexOf(terms[j]) < 0) {
+                                                        matched = false
+                                                        break
+                                                    }
+                                                }
+                                                if (matched)
+                                                    out.push(hl)
+                                            }
+                                            return out
+                                        }
+
+                                        ColumnLayout {
+                                            anchors.fill: parent
+                                            spacing: 8
+
+                                            TextField {
+                                                id: highlightSearchField
+                                                objectName: "highlightSearchField"
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: 34
+                                                placeholderText: qsTr("Search highlights")
+                                                placeholderTextColor: win.mutedColor
+                                                color: theme.foreground
+                                                font.pixelSize: 13
+                                                verticalAlignment: TextInput.AlignVCenter
+                                                topPadding: 0
+                                                bottomPadding: 0
+                                                leftPadding: 10
+                                                rightPadding: text.length > 0 ? 30 : 10
+                                                background: Rectangle {
+                                                    radius: Math.min(4, theme.radius)
+                                                    color: theme.background
+                                                    border.color: highlightSearchField.activeFocus ? theme.accent : win.borderColor
+                                                    border.width: 1
+                                                }
+                                                Keys.onEscapePressed: {
+                                                    if (text.length > 0) {
+                                                        text = ""
+                                                    } else {
+                                                        highlightSearchField.focus = false
+                                                        win.sidebarOpen = false
+                                                    }
+                                                }
+
+                                                AbstractButton {
+                                                    id: clearHighlightSearchBtn
+                                                    visible: highlightSearchField.text.length > 0
+                                                    anchors.right: parent.right
+                                                    anchors.rightMargin: 6
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    width: 22
+                                                    height: 22
+                                                    focusPolicy: Qt.NoFocus
+                                                    onClicked: highlightSearchField.text = ""
+                                                    background: Rectangle {
+                                                        radius: 11
+                                                        color: clearHighlightSearchBtn.hovered ? win.borderColor : "transparent"
+                                                    }
+                                                    contentItem: Label {
+                                                        text: "×"
+                                                        font.pixelSize: 15
+                                                        color: win.mutedColor
+                                                        horizontalAlignment: Text.AlignHCenter
+                                                        verticalAlignment: Text.AlignVCenter
+                                                    }
+                                                }
+                                            }
+
+                                            Item {
+                                                Layout.fillWidth: true
+                                                Layout.fillHeight: true
+
+                                                ListView {
+                                                    id: highlightList
+                                                    objectName: "highlightList"
+                                                    anchors.fill: parent
+                                                    clip: true
+                                                    spacing: 8
+                                                    model: highlightsTab.filteredHighlights
+                                                    delegate: Rectangle {
+                                                id: hlCard
+                                                required property var modelData
+                                                readonly property color swatchColor: win.highlightHex(modelData.color || "yellow")
+                                                readonly property bool hasNote: (modelData.note || "").length > 0
+                                                width: ListView.view.width
+                                                implicitHeight: hlCol.implicitHeight + 18
+                                                height: implicitHeight
+                                                radius: Math.min(4, theme.radius)
+                                                color: hlMouse.containsMouse ? win.borderColor : theme.background
+                                                border.color: win.borderColor
+                                                border.width: 1
+
+                                                // Left color bar matching the highlight swatch.
+                                                Rectangle {
+                                                    anchors.left: parent.left
+                                                    anchors.top: parent.top
+                                                    anchors.bottom: parent.bottom
+                                                    anchors.margins: 1
+                                                    width: 3
+                                                    radius: 2
+                                                    color: hlCard.swatchColor
+                                                }
+
+                                                MouseArea {
+                                                    id: hlMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: backend.goToTarget(hlCard.modelData.cfi)
+                                                }
+
+                                                ColumnLayout {
+                                                    id: hlCol
+                                                    anchors.left: parent.left
+                                                    anchors.right: parent.right
+                                                    anchors.top: parent.top
+                                                    anchors.leftMargin: 12
+                                                    anchors.rightMargin: 8
+                                                    anchors.topMargin: 8
+                                                    spacing: 6
+
+                                                    RowLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 4
+
+                                                        Label {
+                                                            Layout.fillWidth: true
+                                                            text: hlCard.modelData.chapter || ""
+                                                            font.pixelSize: 11
+                                                            color: win.mutedColor
+                                                            elide: Text.ElideRight
+                                                        }
+
+                                                        Label {
+                                                            text: Math.round((hlCard.modelData.progress || 0) * 100) + "%"
+                                                            font.pixelSize: 10
+                                                            color: win.mutedColor
+                                                        }
+
+                                                        ToolButton {
+                                                            id: hlEditBtn
+                                                            Layout.preferredWidth: 22
+                                                            Layout.preferredHeight: 22
+                                                            padding: 0
+                                                            focusPolicy: Qt.NoFocus
+                                                            display: AbstractButton.IconOnly
+                                                            icon.source: "qrc:/icons/highlights.svg"
+                                                            icon.width: 13
+                                                            icon.height: 13
+                                                            icon.color: hovered ? theme.accent : win.mutedColor
+                                                            ToolTip.visible: hovered
+                                                            ToolTip.delay: 400
+                                                            ToolTip.text: hlCard.hasNote ? qsTr("Edit note") : qsTr("Add note")
+                                                            onClicked: {
+                                                                backend.goToTarget(hlCard.modelData.cfi)
+                                                                win.openNoteEditor(hlCard.modelData.cfi, -1, -1, 0, 0)
+                                                            }
+                                                            background: Rectangle {
+                                                                radius: 3
+                                                                color: hlEditBtn.hovered ? win.panelColor : "transparent"
+                                                            }
+                                                        }
+
+                                                        ToolButton {
+                                                            id: hlDelBtn
+                                                            Layout.preferredWidth: 22
+                                                            Layout.preferredHeight: 22
+                                                            padding: 0
+                                                            focusPolicy: Qt.NoFocus
+                                                            display: AbstractButton.IconOnly
+                                                            icon.source: "qrc:/icons/trash.svg"
+                                                            icon.width: 13
+                                                            icon.height: 13
+                                                            icon.color: hovered ? (theme.colors.red || "#e06c75") : win.mutedColor
+                                                            ToolTip.visible: hovered
+                                                            ToolTip.delay: 400
+                                                            ToolTip.text: qsTr("Delete highlight")
+                                                            onClicked: backend.removeHighlight(hlCard.modelData.cfi)
+                                                            background: Rectangle {
+                                                                radius: 3
+                                                                color: hlDelBtn.hovered ? win.panelColor : "transparent"
+                                                            }
+                                                        }
+                                                    }
+
+                                                    Label {
+                                                        Layout.fillWidth: true
+                                                        text: hlCard.modelData.text || ""
+                                                        font.pixelSize: 12
+                                                        color: theme.foreground
+                                                        wrapMode: Text.Wrap
+                                                        maximumLineCount: 3
+                                                        elide: Text.ElideRight
+                                                    }
+
+                                                    Rectangle {
+                                                        Layout.fillWidth: true
+                                                        visible: hlCard.hasNote
+                                                        implicitHeight: hlNoteLabel.implicitHeight + 10
+                                                        radius: Math.max(2, Math.min(4, theme.radius - 1))
+                                                        color: win.panelColor
+
+                                                        Label {
+                                                            id: hlNoteLabel
+                                                            anchors.left: parent.left
+                                                            anchors.right: parent.right
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            anchors.margins: 6
+                                                            text: hlCard.modelData.note || ""
+                                                            font.pixelSize: 12
+                                                            color: theme.foreground
+                                                            opacity: 0.88
+                                                            wrapMode: Text.Wrap
+                                                            maximumLineCount: 4
+                                                            elide: Text.ElideRight
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                                Label {
+                                                    anchors.centerIn: parent
+                                                    visible: highlightList.count === 0
+                                                    text: backend.highlights.length === 0
+                                                          ? qsTr("Select text in the book to highlight or add a note")
+                                                          : qsTr("No matching highlights")
+                                                    color: win.mutedColor
+                                                    wrapMode: Text.Wrap
+                                                    width: parent.width - 24
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Tab 3: Search.
                                     Item {
                                         ColumnLayout {
                                             anchors.fill: parent
@@ -530,8 +944,22 @@ ApplicationWindow {
                                                 id: searchField
                                                 objectName: "searchField"
                                                 Layout.fillWidth: true
+                                                Layout.preferredHeight: 34
                                                 placeholderText: qsTr("Search in book")
-                                                Material.roundedScale: Math.min(4, theme.radius)
+                                                placeholderTextColor: win.mutedColor
+                                                color: theme.foreground
+                                                font.pixelSize: 13
+                                                verticalAlignment: TextInput.AlignVCenter
+                                                topPadding: 0
+                                                bottomPadding: 0
+                                                leftPadding: 10
+                                                rightPadding: 10
+                                                background: Rectangle {
+                                                    radius: Math.min(4, theme.radius)
+                                                    color: theme.background
+                                                    border.color: searchField.activeFocus ? theme.accent : win.borderColor
+                                                    border.width: 1
+                                                }
                                                 onAccepted: backend.startSearch(text)
                                                 Keys.onEscapePressed: {
                                                     searchField.focus = false
@@ -705,6 +1133,353 @@ ApplicationWindow {
                                     anchors.centerIn: parent
                                     running: backend.loading
                                     visible: backend.loading
+                                }
+
+                                // Floating selection bar: 1-click highlight colors, Note, Copy.
+                                Rectangle {
+                                    id: selectionPopover
+                                    objectName: "selectionPopover"
+                                    z: 20
+                                    visible: backend.hasBook && win.hasSelection && !notePopover.opened
+                                    width: selectionRow.implicitWidth + 16
+                                    height: 38
+                                    radius: Math.min(8, Math.max(4, theme.radius))
+                                    color: theme.background
+                                    border.color: win.borderColor
+                                    border.width: 1
+                                    x: Math.max(12, Math.min(bookCanvas.width - width - 12,
+                                                             Math.round(win.selectionX + win.selectionWidth / 2 - width / 2)))
+                                    y: {
+                                        const above = Math.round(win.selectionY - height - 10)
+                                        if (above >= 12)
+                                            return above
+                                        return Math.max(12, Math.min(bookCanvas.height - height - 12,
+                                                                     Math.round(win.selectionY + win.selectionHeight + 10)))
+                                    }
+
+                                    RowLayout {
+                                        id: selectionRow
+                                        anchors.centerIn: parent
+                                        spacing: 4
+
+                                        Repeater {
+                                            model: win.highlightColors
+                                            delegate: AbstractButton {
+                                                id: swatchBtn
+                                                required property var modelData
+                                                objectName: "highlightSwatch_" + modelData.id
+                                                Layout.preferredWidth: 26
+                                                Layout.preferredHeight: 26
+                                                focusPolicy: Qt.NoFocus
+                                                ToolTip.visible: hovered
+                                                ToolTip.delay: 400
+                                                ToolTip.text: modelData.label
+                                                onClicked: {
+                                                    win.hasSelection = false
+                                                    backend.addHighlight(win.selectionCfi, win.selectionText,
+                                                                         modelData.id, "",
+                                                                         win.selectionChapter, win.selectionProgress)
+                                                }
+                                                background: Rectangle {
+                                                    radius: 13
+                                                    color: swatchBtn.hovered ? win.borderColor : "transparent"
+                                                }
+                                                contentItem: Item {
+                                                    Rectangle {
+                                                        anchors.centerIn: parent
+                                                        width: 16
+                                                        height: 16
+                                                        radius: 8
+                                                        color: swatchBtn.modelData.hex
+                                                        border.color: Qt.alpha(theme.foreground, 0.22)
+                                                        border.width: 1
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            Layout.preferredWidth: 1
+                                            Layout.preferredHeight: 18
+                                            Layout.leftMargin: 2
+                                            Layout.rightMargin: 2
+                                            color: win.borderColor
+                                        }
+
+                                        ToolButton {
+                                            id: selectionNoteBtn
+                                            objectName: "selectionNoteButton"
+                                            Layout.preferredHeight: 26
+                                            padding: 0
+                                            leftPadding: 8
+                                            rightPadding: 8
+                                            spacing: 5
+                                            focusPolicy: Qt.NoFocus
+                                            display: AbstractButton.TextBesideIcon
+                                            icon.source: "qrc:/icons/highlights.svg"
+                                            icon.width: 13
+                                            icon.height: 13
+                                            icon.color: theme.foreground
+                                            text: qsTr("Note")
+                                            font.pixelSize: 12
+                                            Material.foreground: theme.foreground
+                                            onClicked: {
+                                                const sx = win.selectionX
+                                                const sy = win.selectionY
+                                                const sw = win.selectionWidth
+                                                const sh = win.selectionHeight
+                                                const cfi = backend.addHighlight(win.selectionCfi, win.selectionText,
+                                                                                 backend.highlightColor, "",
+                                                                                 win.selectionChapter, win.selectionProgress)
+                                                win.hasSelection = false
+                                                if (cfi.length > 0)
+                                                    win.openNoteEditor(cfi, sx, sy, sw, sh)
+                                            }
+                                            background: Rectangle {
+                                                radius: Math.max(2, Math.min(4, theme.radius - 1))
+                                                color: selectionNoteBtn.hovered ? win.borderColor : "transparent"
+                                            }
+                                        }
+
+                                        ToolButton {
+                                            id: selectionCopyBtn
+                                            objectName: "selectionCopyButton"
+                                            Layout.preferredHeight: 26
+                                            padding: 0
+                                            leftPadding: 8
+                                            rightPadding: 8
+                                            spacing: 5
+                                            focusPolicy: Qt.NoFocus
+                                            display: AbstractButton.TextBesideIcon
+                                            icon.source: "qrc:/icons/copy.svg"
+                                            icon.width: 13
+                                            icon.height: 13
+                                            icon.color: theme.foreground
+                                            text: qsTr("Copy")
+                                            font.pixelSize: 12
+                                            Material.foreground: theme.foreground
+                                            onClicked: {
+                                                backend.copyText(win.selectionText)
+                                                win.hasSelection = false
+                                                backend.clearReaderSelection()
+                                            }
+                                            background: Rectangle {
+                                                radius: Math.max(2, Math.min(4, theme.radius - 1))
+                                                color: selectionCopyBtn.hovered ? win.borderColor : "transparent"
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Floating highlight & note editor popover.
+                                Popup {
+                                    id: notePopover
+                                    objectName: "notePopover"
+                                    property string highlightCfi: ""
+                                    property string highlightText: ""
+                                    property string highlightColor: "yellow"
+                                    property bool deleting: false
+
+                                    modal: false
+                                    dim: false
+                                    focus: true
+                                    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                                    padding: 14
+                                    Material.theme: theme.light ? Material.Light : Material.Dark
+                                    Material.accent: theme.accent
+                                    Material.background: theme.background
+                                    Material.foreground: theme.foreground
+                                    background: Rectangle {
+                                        color: theme.background
+                                        border.color: win.borderColor
+                                        border.width: 1
+                                        radius: theme.radius
+                                    }
+
+                                    onAboutToHide: {
+                                        if (!deleting && highlightCfi.length > 0)
+                                            backend.updateHighlight(highlightCfi, highlightColor, noteField.text)
+                                    }
+
+                                    ColumnLayout {
+                                        implicitWidth: 296
+                                        spacing: 10
+                                        LayoutMirroring.enabled: win.rightToLeft
+                                        LayoutMirroring.childrenInherit: true
+
+                                        // Color swatches + delete action.
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 4
+
+                                            Repeater {
+                                                model: win.highlightColors
+                                                delegate: AbstractButton {
+                                                    id: editSwatchBtn
+                                                    required property var modelData
+                                                    readonly property bool selected: notePopover.highlightColor === modelData.id
+                                                    objectName: "editSwatch_" + modelData.id
+                                                    Layout.preferredWidth: 26
+                                                    Layout.preferredHeight: 26
+                                                    focusPolicy: Qt.NoFocus
+                                                    ToolTip.visible: hovered
+                                                    ToolTip.delay: 400
+                                                    ToolTip.text: modelData.label
+                                                    onClicked: {
+                                                        notePopover.highlightColor = modelData.id
+                                                        backend.updateHighlight(notePopover.highlightCfi,
+                                                                                modelData.id, noteField.text)
+                                                    }
+                                                    background: Rectangle {
+                                                        radius: 13
+                                                        color: editSwatchBtn.hovered ? win.borderColor : "transparent"
+                                                        border.color: editSwatchBtn.selected ? theme.foreground : "transparent"
+                                                        border.width: editSwatchBtn.selected ? 1.5 : 0
+                                                    }
+                                                    contentItem: Item {
+                                                        Rectangle {
+                                                            anchors.centerIn: parent
+                                                            width: 16
+                                                            height: 16
+                                                            radius: 8
+                                                            color: editSwatchBtn.modelData.hex
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            Item { Layout.fillWidth: true }
+
+                                            ToolButton {
+                                                id: deleteHighlightBtn
+                                                objectName: "deleteHighlightButton"
+                                                Layout.preferredWidth: 26
+                                                Layout.preferredHeight: 26
+                                                padding: 0
+                                                focusPolicy: Qt.NoFocus
+                                                display: AbstractButton.IconOnly
+                                                icon.source: "qrc:/icons/trash.svg"
+                                                icon.width: 15
+                                                icon.height: 15
+                                                icon.color: hovered ? (theme.colors.red || "#e06c75") : win.mutedColor
+                                                ToolTip.visible: hovered
+                                                ToolTip.delay: 400
+                                                ToolTip.text: qsTr("Delete highlight")
+                                                onClicked: {
+                                                    notePopover.deleting = true
+                                                    backend.removeHighlight(notePopover.highlightCfi)
+                                                    notePopover.close()
+                                                }
+                                                background: Rectangle {
+                                                    radius: Math.max(2, Math.min(4, theme.radius - 1))
+                                                    color: deleteHighlightBtn.hovered ? win.borderColor : "transparent"
+                                                }
+                                            }
+                                        }
+
+                                        // Compact quote excerpt with matching color bar.
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            visible: notePopover.highlightText.length > 0
+                                            implicitHeight: quotePreviewLabel.implicitHeight + 8
+                                            color: "transparent"
+
+                                            Rectangle {
+                                                anchors.left: parent.left
+                                                anchors.top: parent.top
+                                                anchors.bottom: parent.bottom
+                                                width: 3
+                                                radius: 2
+                                                color: win.highlightHex(notePopover.highlightColor)
+                                            }
+
+                                            Label {
+                                                id: quotePreviewLabel
+                                                anchors.left: parent.left
+                                                anchors.right: parent.right
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                anchors.leftMargin: 10
+                                                text: notePopover.highlightText
+                                                font.pixelSize: 12
+                                                color: win.mutedColor
+                                                wrapMode: Text.Wrap
+                                                maximumLineCount: 2
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+
+                                        // Note text area.
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 92
+                                            radius: Math.min(4, theme.radius)
+                                            color: win.panelColor
+                                            border.color: noteField.activeFocus ? theme.accent : win.borderColor
+                                            border.width: 1
+
+                                            ScrollView {
+                                                anchors.fill: parent
+                                                anchors.margins: 4
+                                                clip: true
+
+                                                TextArea {
+                                                    id: noteField
+                                                    objectName: "noteField"
+                                                    placeholderText: qsTr("Add a note…")
+                                                    placeholderTextColor: win.mutedColor
+                                                    color: theme.foreground
+                                                    font.pixelSize: 13
+                                                    wrapMode: TextEdit.Wrap
+                                                    background: null
+                                                    padding: 4
+                                                    Keys.onEscapePressed: notePopover.close()
+                                                    Keys.onPressed: function(event) {
+                                                        if ((event.modifiers & Qt.ControlModifier)
+                                                            && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+                                                            event.accepted = true
+                                                            notePopover.close()
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // Footer: Ctrl+Enter hint + Save button.
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 8
+
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: "Ctrl+Enter"
+                                                font.pixelSize: 11
+                                                color: win.mutedColor
+                                            }
+
+                                            AbstractButton {
+                                                id: saveNoteBtn
+                                                objectName: "saveNoteButton"
+                                                Layout.preferredHeight: 28
+                                                implicitWidth: saveNoteLabel.implicitWidth + 24
+                                                focusPolicy: Qt.NoFocus
+                                                onClicked: notePopover.close()
+                                                background: Rectangle {
+                                                    radius: Math.max(2, Math.min(4, theme.radius - 1))
+                                                    color: theme.accent
+                                                    opacity: saveNoteBtn.hovered ? 0.9 : 1.0
+                                                }
+                                                contentItem: Label {
+                                                    id: saveNoteLabel
+                                                    text: qsTr("Save")
+                                                    font.pixelSize: 12
+                                                    font.bold: true
+                                                    color: theme.accentForeground
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    verticalAlignment: Text.AlignVCenter
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
@@ -1283,7 +2058,7 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         modal: true
         focus: true
-        padding: 24
+        padding: 20
         Material.theme: theme.light ? Material.Light : Material.Dark
         Material.accent: theme.accent
         Material.background: theme.background
@@ -1298,34 +2073,36 @@ ApplicationWindow {
         }
 
         ColumnLayout {
-            spacing: 8
+            spacing: 7
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 
             Repeater {
                 model: [
                     { keys: "Ctrl+O", action: qsTr("Open a book") },
-                    { keys: "Space / →", action: qsTr("Next page") },
-                    { keys: "← / Shift+Space", action: qsTr("Previous page") },
+                    { keys: "Space, →, PgDn, J, L", action: qsTr("Next page") },
+                    { keys: "Shift+Space, ←, PgUp, K, H", action: qsTr("Previous page") },
+                    { keys: "[, ]", action: qsTr("Jump back or forward") },
                     { keys: "T", action: qsTr("Show or hide contents") },
-                    { keys: "/", action: qsTr("Search in book") },
                     { keys: "B", action: qsTr("Bookmark current page") },
+                    { keys: "N", action: qsTr("Show or hide highlights") },
+                    { keys: "/, Ctrl+F", action: qsTr("Search in book") },
+                    { keys: "Ctrl+Enter", action: qsTr("Save highlight note") },
                     { keys: "A", action: qsTr("Reading appearance") },
-                    { keys: "+ / - / 0", action: qsTr("Adjust or reset font size") },
+                    { keys: "+, -, 0 (Ctrl)", action: qsTr("Adjust or reset font size") },
                     { keys: "F", action: qsTr("Switch font family") },
                     { keys: "M", action: qsTr("Toggle paginated or scrolled view") },
                     { keys: "C", action: qsTr("Switch between one or two pages") },
-                    { keys: "[ / ]", action: qsTr("Jump back or forward") },
                     { keys: "Esc", action: qsTr("Close panel or overlay") },
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },
-                    { keys: "Q", action: qsTr("Quit") }
+                    { keys: "Q, Ctrl+Q", action: qsTr("Quit") }
                 ]
                 delegate: RowLayout {
                     required property var modelData
                     spacing: 24
 
                     Label {
-                        Layout.preferredWidth: 120
+                        Layout.preferredWidth: 210
                         text: modelData.keys
                         color: theme.accent
                         font.bold: true

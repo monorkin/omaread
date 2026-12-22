@@ -7,6 +7,9 @@
         <file alias="icons/search.svg">../share/icons/search.svg</file>
         <file alias="icons/bookmark.svg">../share/icons/bookmark.svg</file>
         <file alias="icons/bookmark-filled.svg">../share/icons/bookmark-filled.svg</file>
+        <file alias="icons/highlights.svg">../share/icons/highlights.svg</file>
+        <file alias="icons/copy.svg">../share/icons/copy.svg</file>
+        <file alias="icons/trash.svg">../share/icons/trash.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
         <file alias="web/reader.html">web/reader.html</file>

@@ -206,6 +206,43 @@ bool Backend::openFile(const QString &pathOrUrl) {
     return true;
 }
 
+bool Backend::openDroppedData(const QList<QUrl> &urls, const QString &uriList,
+                              const QString &plainText) {
+    auto extractFromLines = [](const QString &text) -> QStringList {
+        QStringList out;
+        for (const QString &rawLine : text.split('\n', Qt::SkipEmptyParts)) {
+            const QString line = rawLine.trimmed();
+            if (line.isEmpty() || line.startsWith('#'))
+                continue;
+            out.append(line);
+        }
+        return out;
+    };
+
+    QStringList candidates;
+    for (const QUrl &url : urls) {
+        if (url.isLocalFile())
+            candidates.append(url.toLocalFile());
+        else if (!url.isEmpty())
+            candidates.append(url.toString());
+    }
+    if (candidates.isEmpty() && !uriList.isEmpty())
+        candidates.append(extractFromLines(uriList));
+    if (candidates.isEmpty() && !plainText.isEmpty())
+        candidates.append(extractFromLines(plainText));
+
+    if (candidates.isEmpty())
+        return false;
+
+    // Prefer the first supported book if several files were dropped at once.
+    for (const QString &candidate : candidates) {
+        const QString local = normalizeLocalPath(candidate);
+        if (isSupportedBookPath(local))
+            return openFile(local);
+    }
+    return openFile(candidates.first());
+}
+
 void Backend::nextPage() { emit readerNavigate(QStringLiteral("next")); }
 void Backend::prevPage() { emit readerNavigate(QStringLiteral("prev")); }
 void Backend::goLeft() { emit readerNavigate(QStringLiteral("left")); }

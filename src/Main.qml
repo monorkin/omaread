@@ -85,7 +85,6 @@ ApplicationWindow {
         else if (lower === "a") typographyPopup.opened ? typographyPopup.close() : typographyPopup.open()
         else if (lower === "f") backend.cycleFontFamily()
         else if (lower === "m") backend.togglePaginated()
-        else if (lower === "o") backend.pickBook()
         else if (lower === "q") Qt.quit()
     }
 
@@ -105,7 +104,6 @@ ApplicationWindow {
     Shortcut { sequence: "?"; enabled: !win.typing; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "Q"; enabled: !win.typing; onActivated: Qt.quit() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
-    Shortcut { sequence: "O"; enabled: !win.typing; onActivated: backend.pickBook() }
     Shortcut { sequence: "Ctrl+O"; onActivated: backend.pickBook() }
     Shortcut { sequence: "Escape"; enabled: !win.typing; onActivated: win.handleEscape() }
 
@@ -134,14 +132,6 @@ ApplicationWindow {
     Shortcut { sequence: "F"; enabled: !win.typing && backend.hasBook; onActivated: backend.cycleFontFamily() }
     Shortcut { sequence: "M"; enabled: !win.typing && backend.hasBook; onActivated: backend.togglePaginated() }
 
-    DropArea {
-        anchors.fill: parent
-        onDropped: function(drop) {
-            if (drop.hasUrls && drop.urls.length > 0)
-                backend.openFile(drop.urls[0].toString())
-        }
-    }
-
     // Right-to-left languages mirror the window; the Translator sets the
     // application's layout direction.
     Item {
@@ -164,16 +154,6 @@ ApplicationWindow {
                     anchors.leftMargin: 16
                     anchors.rightMargin: 16
                     spacing: 8
-
-                    ToolButton {
-                        id: openTopButton
-                        objectName: "openTopButton"
-                        visible: backend.hasBook
-                        text: qsTr("Open")
-                        focusPolicy: Qt.NoFocus
-                        Material.roundedScale: Math.min(4, theme.radius)
-                        onClicked: backend.pickBook()
-                    }
 
                     ToolButton {
                         id: tocButton
@@ -316,7 +296,7 @@ ApplicationWindow {
                         Label {
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
-                            text: qsTr("Open a book to start reading")
+                            text: qsTr("Drop a book here")
                             font.pixelSize: 22
                             font.bold: true
                         }
@@ -325,27 +305,8 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.Wrap
-                            text: qsTr("Drop an EPUB, MOBI, AZW3, FB2, or CBZ file onto this window, or press O to pick one.")
+                            text: qsTr("Drag an EPUB, MOBI, AZW3, FB2, or CBZ file onto this window, or press Ctrl+O.")
                             color: win.mutedColor
-                        }
-
-                        Button {
-                            id: openButton
-                            objectName: "openButton"
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.topMargin: 8
-                            text: qsTr("Open Book")
-                            highlighted: true
-                            focusPolicy: Qt.NoFocus
-                            Material.roundedScale: theme.radius
-                            onClicked: backend.pickBook()
-                            contentItem: Label {
-                                text: openButton.text
-                                font: openButton.font
-                                color: theme.accentForeground
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
                         }
                     }
                 }
@@ -923,7 +884,7 @@ ApplicationWindow {
 
             Repeater {
                 model: [
-                    { keys: "O", action: qsTr("Open a book") },
+                    { keys: "Ctrl+O", action: qsTr("Open a book") },
                     { keys: "Space / →", action: qsTr("Next page") },
                     { keys: "← / Shift+Space", action: qsTr("Previous page") },
                     { keys: "T", action: qsTr("Show or hide contents") },
@@ -953,6 +914,43 @@ ApplicationWindow {
                         color: theme.foreground
                     }
                 }
+            }
+        }
+    }
+
+    // Sits above WebEngineView so file drags from Wayland file managers are
+    // accepted anywhere on the window without intercepting normal pointer input.
+    DropArea {
+        id: dropArea
+        objectName: "dropArea"
+        anchors.fill: parent
+        z: 100
+        onEntered: function(drag) {
+            if (drag.hasUrls || drag.hasText || drag.formats.indexOf("text/uri-list") >= 0)
+                drag.accept(Qt.CopyAction)
+        }
+        onDropped: function(drop) {
+            const uriList = drop.formats.indexOf("text/uri-list") >= 0
+                            ? drop.getDataAsString("text/uri-list") : ""
+            if (backend.openDroppedData(drop.urls, uriList, drop.hasText ? drop.text : ""))
+                drop.accept(Qt.CopyAction)
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 12
+            visible: dropArea.containsDrag
+            radius: theme.radius
+            color: Qt.alpha(theme.background, 0.85)
+            border.color: theme.accent
+            border.width: 2
+
+            Label {
+                anchors.centerIn: parent
+                text: qsTr("Drop to open book")
+                font.pixelSize: 20
+                font.bold: true
+                color: theme.foreground
             }
         }
     }

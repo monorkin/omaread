@@ -62,6 +62,14 @@ Item {
         settings.localContentCanAccessFileUrls: false
         settings.javascriptCanOpenWindows: false
         settings.accelerated2dCanvasEnabled: true
+
+        onNavigationRequested: function(request) {
+            const target = request.url.toString()
+            if (target.startsWith("file://")) {
+                request.reject()
+                backend.openFile(target)
+            }
+        }
     }
 
     Connections {

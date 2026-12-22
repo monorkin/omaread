@@ -276,6 +276,33 @@ private slots:
         QCOMPARE(restored.bookmarks().size(), 0);
     }
 
+    void backendOpensDroppedUrlsAndUriLists() {
+        QTemporaryDir dir;
+        const QString bookPath = dir.filePath("My Novel.epub");
+        const QString notePath = dir.filePath("readme.txt");
+        QVERIFY(write(bookPath, "PK\x03\x04dummy"));
+        QVERIFY(write(notePath, "hello"));
+
+        Backend backend(nullptr, nullptr, dir.filePath("state.json"));
+        backend.setStubReader(true);
+
+        // When multiple files are dropped, prefer the supported e-book.
+        QVERIFY(backend.openDroppedData({QUrl::fromLocalFile(notePath), QUrl::fromLocalFile(bookPath)}, {}, {}));
+        QCOMPARE(backend.bookPath(), bookPath);
+
+        // Wayland file managers may deliver text/uri-list or plain text file:// URIs.
+        Backend fromUriList(nullptr, nullptr, dir.filePath("state2.json"));
+        fromUriList.setStubReader(true);
+        const QString uriList = QStringLiteral("# comment\r\n") + QUrl::fromLocalFile(bookPath).toString() + "\r\n";
+        QVERIFY(fromUriList.openDroppedData({}, uriList, {}));
+        QCOMPARE(fromUriList.bookPath(), bookPath);
+
+        Backend fromPlain(nullptr, nullptr, dir.filePath("state3.json"));
+        fromPlain.setStubReader(true);
+        QVERIFY(fromPlain.openDroppedData({}, {}, QUrl::fromLocalFile(bookPath).toString()));
+        QCOMPARE(fromPlain.bookPath(), bookPath);
+    }
+
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());
@@ -479,15 +506,12 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
 
-        // Empty state button caption reads on the accent.
-        auto *openBtn = item(window->contentItem(), "openButton");
-        QVERIFY(openBtn);
-        QCOMPARE(openBtn->property("contentItem").value<QQuickItem *>()->property("color").value<QColor>(),
-                 theme.accentForeground());
-
-        // Press O to open a book via the fake picker.
+        // Bare O does not trigger the picker; Ctrl+O opens a book.
         QTest::keyClick(window, Qt::Key_O);
+        QVERIFY(!backend.hasBook());
+        QTest::keyClick(window, Qt::Key_O, Qt::ControlModifier);
         QVERIFY(backend.hasBook());
+        QVERIFY(item(window->contentItem(), "dropArea") != nullptr);
         backend.onBookLoaded("Moby-Dick", "Herman Melville",
                              R"([{"label":"Loomings","href":"ch1.xhtml","depth":0}])");
         backend.onRelocate("epubcfi(/6/2!/4/2)", 0.15, "Loomings", "3 / 20", false, false);

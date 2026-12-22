@@ -15,7 +15,7 @@ Reads **EPUB**, **MOBI**, **AZW3 / KF8**, **FB2**, and **CBZ** books in a single
 
 | Key | Action |
 | --- | --- |
-| `O` / `Ctrl+O` | Open a book |
+| `Ctrl+O` | Open a book |
 | `Space` / `→` / `L` / `J` / `PgDn` | Next page |
 | `Shift+Space` / `←` / `H` / `K` / `PgUp` | Previous page |
 | `T` | Show or hide contents sidebar |

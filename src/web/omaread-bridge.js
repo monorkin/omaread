@@ -242,8 +242,8 @@ const applyViewSettings = () => {
 const FORWARDED_KEYS = new Set([
     'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End',
     ' ', 'Escape', '?', '/', '+', '=', '-', '0', '[', ']',
-    'h', 'j', 'k', 'l', 'o', 'q', 't', 'b', 'm', 'f', 'a', 'g',
-    'H', 'J', 'K', 'L', 'O', 'Q', 'T', 'B', 'M', 'F', 'A', 'G',
+    'h', 'j', 'k', 'l', 'q', 't', 'b', 'm', 'f', 'a', 'g',
+    'H', 'J', 'K', 'L', 'Q', 'T', 'B', 'M', 'F', 'A', 'G',
 ])
 
 const handleKeydown = event => {

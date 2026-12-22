@@ -82,6 +82,8 @@ public:
 
     Q_INVOKABLE void pickBook();
     Q_INVOKABLE bool openFile(const QString &pathOrUrl);
+    Q_INVOKABLE bool openDroppedData(const QList<QUrl> &urls, const QString &uriList,
+                                     const QString &plainText);
 
     Q_INVOKABLE void nextPage();
     Q_INVOKABLE void prevPage();

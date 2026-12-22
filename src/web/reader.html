@@ -11,10 +11,11 @@
         --accent: #ffd60a;
         --selection: #2a2a2a;
         --curl-angle: -9deg;
-        --curl-back: #242222;
-        --curl-crest: rgba(255, 255, 255, 0.14);
-        --curl-shadow: rgba(0, 0, 0, 0.55);
-        --spine-shadow: rgba(0, 0, 0, 0.34);
+        --curl-back: #262424;
+        --curl-crest: #363333;
+        --curl-edge: rgba(255, 255, 255, 0.08);
+        --curl-shadow: rgba(0, 0, 0, 0.52);
+        --spine-shadow: rgba(0, 0, 0, 0.30);
     }
     html, body {
         margin: 0;
@@ -59,42 +60,55 @@
     #curl-crease,
     #curl-spine {
         position: fixed;
-        inset: 0;
         pointer-events: none;
         opacity: 0;
-    }
-    #curl-crease {
-        z-index: 14;
-    }
-    #curl-spine {
-        z-index: 13;
     }
     /* Promote curl helper layers into Chromium's view-transition top layer
        only while a curl transition is active. */
     html[data-transition="curl"] #curl-crease {
         view-transition-name: curl-crease;
         opacity: 1;
-        width: 140px;
-        left: -70px;
+        left: -64px;
         top: -12vh;
+        width: 128px;
         height: 124vh;
+    }
+    /* Forward curl: opaque curled-back leaf sits dead on the 50% seam,
+       casting a soft shadow onto the newly revealed page to its right. */
+    html[data-transition="curl"][data-dir="forward"] #curl-crease {
         background: linear-gradient(
             90deg,
             transparent 0%,
-            var(--curl-shadow) 22%,
-            var(--curl-back) 36%,
-            var(--curl-crest) 50%,
-            var(--curl-back) 64%,
-            var(--curl-shadow) 78%,
+            rgba(0, 0, 0, 0.22) 14%,
+            var(--curl-back) 24%,
+            var(--curl-crest) 40%,
+            var(--curl-edge) 50%,
+            var(--curl-back) 54%,
+            var(--curl-shadow) 58%,
+            rgba(0, 0, 0, 0.18) 78%,
+            transparent 100%
+        );
+    }
+    html[data-transition="curl"][data-dir="backward"] #curl-crease {
+        background: linear-gradient(
+            270deg,
+            transparent 0%,
+            rgba(0, 0, 0, 0.22) 14%,
+            var(--curl-back) 24%,
+            var(--curl-crest) 40%,
+            var(--curl-edge) 50%,
+            var(--curl-back) 54%,
+            var(--curl-shadow) 58%,
+            rgba(0, 0, 0, 0.18) 78%,
             transparent 100%
         );
     }
     html[data-transition="curl"][data-spread="2"] #curl-spine {
         view-transition-name: curl-spine;
         opacity: 1;
-        width: 44px;
-        left: calc(50% - 22px);
+        left: calc(50% - 20px);
         top: 0;
+        width: 40px;
         height: 100vh;
         background: linear-gradient(
             90deg,
@@ -134,9 +148,7 @@
     ::view-transition {
         background: var(--bg);
     }
-    ::view-transition-group(root),
-    ::view-transition-group(curl-crease),
-    ::view-transition-group(curl-spine) {
+    ::view-transition-group(root) {
         animation: none;
     }
     ::view-transition-old(root),
@@ -199,21 +211,35 @@
         to   { transform: translateX(0); }
     }
 
-    /* Curl: angled rolling page curl sweeping across the spread.
-       In 2-page spread mode, the right page peels off the right side, crests
-       across the center spine, and lays the new left page down over the left. */
+    /* Curl: ::view-transition-old(root) stays full underneath while
+       ::view-transition-new(root) reveals along a diagonal edge, with
+       curl-crease moving on the exact same 2-keyframe easing curve so the
+       paper curl stays pixel-locked to the reveal seam at every frame. */
+    html[data-transition="curl"]::view-transition-old(root) {
+        animation: none;
+    }
     html[data-transition="curl"]::view-transition-old(curl-crease),
     html[data-transition="curl"]::view-transition-old(curl-spine) {
         display: none;
     }
     html[data-transition="curl"]::view-transition-group(curl-spine) {
         z-index: 3;
+        animation: none;
     }
     html[data-transition="curl"]::view-transition-group(curl-crease) {
         z-index: 4;
     }
+    html[data-transition="curl"]::view-transition-new(curl-crease) {
+        animation: omaread-curl-crease-fade 360ms ease-in-out both;
+    }
+    @keyframes omaread-curl-crease-fade {
+        0%   { opacity: 0; transform: scaleX(0.45); }
+        12%  { opacity: 1; transform: scaleX(1); }
+        88%  { opacity: 0.95; transform: scaleX(1); }
+        100% { opacity: 0; transform: scaleX(0.45); }
+    }
     html[data-transition="curl"][data-spread="2"]::view-transition-new(curl-spine) {
-        animation: omaread-spine-pulse 380ms ease-in-out both;
+        animation: omaread-spine-pulse 360ms ease-in-out both;
     }
     @keyframes omaread-spine-pulse {
         0%   { opacity: 0; }
@@ -221,50 +247,36 @@
         100% { opacity: 0; }
     }
 
+    /* Forward curl: bottom-right corner lifts first and rolls to top-left. */
     html[data-transition="curl"][data-dir="forward"]::view-transition-new(root) {
-        z-index: 1;
-        animation: none;
+        animation: omaread-curl-reveal-forward 360ms cubic-bezier(0.32, 0.08, 0.24, 1) both;
     }
-    html[data-transition="curl"][data-dir="forward"]::view-transition-old(root) {
-        z-index: 2;
-        animation: omaread-curl-clip-forward 380ms cubic-bezier(0.32, 0.08, 0.24, 1) both;
+    html[data-transition="curl"][data-dir="forward"]::view-transition-group(curl-crease) {
+        animation: omaread-curl-crease-forward 360ms cubic-bezier(0.32, 0.08, 0.24, 1) both;
     }
-    html[data-transition="curl"][data-dir="forward"]::view-transition-new(curl-crease) {
-        animation: omaread-curl-crease-forward 380ms cubic-bezier(0.32, 0.08, 0.24, 1) both;
-    }
-    @keyframes omaread-curl-clip-forward {
-        from { clip-path: polygon(0% 0%, 112% 0%, 100% 100%, 0% 100%); }
-        to   { clip-path: polygon(0% 0%, 0% 0%, -12% 100%, 0% 100%); }
+    @keyframes omaread-curl-reveal-forward {
+        from { clip-path: polygon(112% 0%, 112% 0%, 112% 100%, 100% 100%); }
+        to   { clip-path: polygon(0% 0%, 112% 0%, 112% 100%, -12% 100%); }
     }
     @keyframes omaread-curl-crease-forward {
-        0%   { transform: translateX(106vw) skewX(var(--curl-angle)) scaleX(0.35); opacity: 0; }
-        12%  { opacity: 1; }
-        50%  { transform: translateX(50vw) skewX(var(--curl-angle)) scaleX(1.15); opacity: 1; }
-        88%  { opacity: 0.9; }
-        100% { transform: translateX(-6vw) skewX(var(--curl-angle)) scaleX(0.35); opacity: 0; }
+        from { transform: translate(calc(106vw - 64px), -12vh) skewX(var(--curl-angle)); }
+        to   { transform: translate(calc(-6vw - 64px), -12vh) skewX(var(--curl-angle)); }
     }
 
-    html[data-transition="curl"][data-dir="backward"]::view-transition-old(root) {
-        z-index: 1;
-        animation: none;
-    }
+    /* Backward curl: bottom-left corner lifts and rolls to top-right. */
     html[data-transition="curl"][data-dir="backward"]::view-transition-new(root) {
-        z-index: 2;
-        animation: omaread-curl-clip-backward 380ms cubic-bezier(0.32, 0.08, 0.24, 1) both;
+        animation: omaread-curl-reveal-backward 360ms cubic-bezier(0.32, 0.08, 0.24, 1) both;
     }
-    html[data-transition="curl"][data-dir="backward"]::view-transition-new(curl-crease) {
-        animation: omaread-curl-crease-backward 380ms cubic-bezier(0.32, 0.08, 0.24, 1) both;
+    html[data-transition="curl"][data-dir="backward"]::view-transition-group(curl-crease) {
+        animation: omaread-curl-crease-backward 360ms cubic-bezier(0.32, 0.08, 0.24, 1) both;
     }
-    @keyframes omaread-curl-clip-backward {
-        from { clip-path: polygon(0% 0%, -12% 0%, 0% 100%, 0% 100%); }
-        to   { clip-path: polygon(0% 0%, 100% 0%, 112% 100%, 0% 100%); }
+    @keyframes omaread-curl-reveal-backward {
+        from { clip-path: polygon(-12% 0%, -12% 0%, 0% 100%, -12% 100%); }
+        to   { clip-path: polygon(-12% 0%, 100% 0%, 112% 100%, -12% 100%); }
     }
     @keyframes omaread-curl-crease-backward {
-        0%   { transform: translateX(-6vw) skewX(var(--curl-angle)) scaleX(0.35); opacity: 0; }
-        12%  { opacity: 1; }
-        50%  { transform: translateX(50vw) skewX(var(--curl-angle)) scaleX(1.15); opacity: 1; }
-        88%  { opacity: 0.9; }
-        100% { transform: translateX(106vw) skewX(var(--curl-angle)) scaleX(0.35); opacity: 0; }
+        from { transform: translate(calc(-6vw - 64px), -12vh) skewX(var(--curl-angle)); }
+        to   { transform: translate(calc(106vw - 64px), -12vh) skewX(var(--curl-angle)); }
     }
 </style>
 <script src="omaread://app/qwebchannel.js"></script>

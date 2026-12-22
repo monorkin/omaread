@@ -368,10 +368,11 @@ const applyRootColors = s => {
     root.setProperty('--fg', s.foreground)
     root.setProperty('--accent', s.accent)
     root.setProperty('--selection', s.selection)
-    root.setProperty('--curl-back', s.light ? 'rgba(255, 255, 255, 0.92)' : 'rgba(42, 40, 40, 0.94)')
-    root.setProperty('--curl-crest', s.light ? 'rgba(255, 255, 255, 1.0)' : 'rgba(255, 255, 255, 0.16)')
-    root.setProperty('--curl-shadow', s.light ? 'rgba(0, 0, 0, 0.16)' : 'rgba(0, 0, 0, 0.58)')
-    root.setProperty('--spine-shadow', s.light ? 'rgba(0, 0, 0, 0.14)' : 'rgba(0, 0, 0, 0.40)')
+    root.setProperty('--curl-back', s.light ? '#f2f3f7' : '#242222')
+    root.setProperty('--curl-crest', s.light ? '#ffffff' : '#3a3737')
+    root.setProperty('--curl-edge', s.light ? '#d5d8e2' : '#4a4646')
+    root.setProperty('--curl-shadow', s.light ? 'rgba(0, 0, 0, 0.16)' : 'rgba(0, 0, 0, 0.54)')
+    root.setProperty('--spine-shadow', s.light ? 'rgba(0, 0, 0, 0.12)' : 'rgba(0, 0, 0, 0.34)')
 }
 
 const applyViewSettings = () => {

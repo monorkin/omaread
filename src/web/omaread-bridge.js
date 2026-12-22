@@ -162,8 +162,16 @@ const runWithTransition = async (direction, mutate) => {
     }
 
     const visualForward = view?.book?.dir === 'rtl' ? direction < 0 : direction >= 0
+    const isTwoPageSpread = currentStyle.pageColumns === 2 && window.innerWidth > window.innerHeight && !showingCover
     document.documentElement.dataset.transition = mode
     document.documentElement.dataset.dir = visualForward ? 'forward' : 'backward'
+    document.documentElement.dataset.spread = isTwoPageSpread ? '2' : '1'
+    if (mode === 'curl') {
+        // Match the curl-crease skew angle to the 12% horizontal clip-path diagonal.
+        const angleRad = Math.atan((0.12 * window.innerWidth) / Math.max(1, window.innerHeight))
+        const angleDeg = (angleRad * 180 / Math.PI) * (visualForward ? -1 : 1)
+        document.documentElement.style.setProperty('--curl-angle', `${angleDeg.toFixed(2)}deg`)
+    }
 
     // Never await requestAnimationFrame inside startViewTransition's callback:
     // Chromium freezes frame rendering until the callback resolves, which would
@@ -184,6 +192,7 @@ const runWithTransition = async (direction, mutate) => {
             activeTransition = null
             delete document.documentElement.dataset.transition
             delete document.documentElement.dataset.dir
+            delete document.documentElement.dataset.spread
         }
     })
     await transition.updateCallbackDone.catch(() => {})
@@ -359,7 +368,10 @@ const applyRootColors = s => {
     root.setProperty('--fg', s.foreground)
     root.setProperty('--accent', s.accent)
     root.setProperty('--selection', s.selection)
-    root.setProperty('--curl-shadow', s.light ? 'rgba(0, 0, 0, 0.22)' : 'rgba(0, 0, 0, 0.55)')
+    root.setProperty('--curl-back', s.light ? 'rgba(255, 255, 255, 0.92)' : 'rgba(42, 40, 40, 0.94)')
+    root.setProperty('--curl-crest', s.light ? 'rgba(255, 255, 255, 1.0)' : 'rgba(255, 255, 255, 0.16)')
+    root.setProperty('--curl-shadow', s.light ? 'rgba(0, 0, 0, 0.16)' : 'rgba(0, 0, 0, 0.58)')
+    root.setProperty('--spine-shadow', s.light ? 'rgba(0, 0, 0, 0.14)' : 'rgba(0, 0, 0, 0.40)')
 }
 
 const applyViewSettings = () => {

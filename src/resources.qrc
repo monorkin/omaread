@@ -3,6 +3,10 @@
         <file alias="Main.qml">Main.qml</file>
         <file alias="ReaderSurface.qml">ReaderSurface.qml</file>
         <file alias="omaread.svg">../share/omaread.svg</file>
+        <file alias="icons/contents.svg">../share/icons/contents.svg</file>
+        <file alias="icons/search.svg">../share/icons/search.svg</file>
+        <file alias="icons/bookmark.svg">../share/icons/bookmark.svg</file>
+        <file alias="icons/bookmark-filled.svg">../share/icons/bookmark-filled.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
         <file alias="web/reader.html">web/reader.html</file>

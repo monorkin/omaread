@@ -581,11 +581,23 @@ private slots:
         QCOMPARE(backend.fontSize(), beforeSize + 2);
         QTest::keyClick(window, Qt::Key_Minus);
         QCOMPARE(backend.fontSize(), beforeSize);
+        // B toggles bookmark and shows the on-page ribbon in the center (2-page)
+        // or on the side (1-page).
+        auto *ribbon = item(window->contentItem(), "pageBookmarkRibbon");
+        QVERIFY(ribbon);
+        QVERIFY(!ribbon->isVisible());
+        QTest::keyClick(window, Qt::Key_B);
+        QVERIFY(backend.bookmarked());
+        QTRY_VERIFY(ribbon->isVisible());
+        const qreal twoPageX = ribbon->x();
         QCOMPARE(backend.pageColumns(), 2);
         QTest::keyClick(window, Qt::Key_C);
         QCOMPARE(backend.pageColumns(), 1);
+        QVERIFY(ribbon->x() > twoPageX + 100);
         QTest::keyClick(window, Qt::Key_C);
         QCOMPARE(backend.pageColumns(), 2);
+        QTest::keyClick(window, Qt::Key_B);
+        QTRY_VERIFY(!ribbon->isVisible());
 
         // ? opens shortcuts overlay, Escape closes it without leaving the book.
         auto *help = window->findChild<QObject *>("help");

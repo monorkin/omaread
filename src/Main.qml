@@ -161,10 +161,16 @@ ApplicationWindow {
                         id: tocButton
                         objectName: "tocButton"
                         visible: backend.hasBook
-                        text: qsTr("Contents")
-                        highlighted: win.sidebarOpen
+                        display: AbstractButton.IconOnly
+                        icon.source: "qrc:/icons/contents.svg"
+                        icon.width: 18
+                        icon.height: 18
+                        icon.color: win.sidebarOpen ? theme.accent : theme.foreground
                         focusPolicy: Qt.NoFocus
                         Material.roundedScale: Math.min(4, theme.radius)
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 400
+                        ToolTip.text: qsTr("Contents")
                         onClicked: win.sidebarOpen = !win.sidebarOpen
                     }
 
@@ -187,10 +193,16 @@ ApplicationWindow {
                         id: bookmarkButton
                         objectName: "bookmarkButton"
                         visible: backend.hasBook
-                        text: backend.bookmarked ? qsTr("Bookmarked") : qsTr("Bookmark")
-                        highlighted: backend.bookmarked
+                        display: AbstractButton.IconOnly
+                        icon.source: backend.bookmarked ? "qrc:/icons/bookmark-filled.svg" : "qrc:/icons/bookmark.svg"
+                        icon.width: 18
+                        icon.height: 18
+                        icon.color: backend.bookmarked ? theme.accent : theme.foreground
                         focusPolicy: Qt.NoFocus
                         Material.roundedScale: Math.min(4, theme.radius)
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 400
+                        ToolTip.text: backend.bookmarked ? qsTr("Bookmarked") : qsTr("Bookmark")
                         onClicked: backend.toggleBookmark()
                     }
 
@@ -198,9 +210,16 @@ ApplicationWindow {
                         id: searchButton
                         objectName: "searchButton"
                         visible: backend.hasBook
-                        text: qsTr("Search")
+                        display: AbstractButton.IconOnly
+                        icon.source: "qrc:/icons/search.svg"
+                        icon.width: 18
+                        icon.height: 18
+                        icon.color: (win.sidebarOpen && win.sidebarTab === 2) ? theme.accent : theme.foreground
                         focusPolicy: Qt.NoFocus
                         Material.roundedScale: Math.min(4, theme.radius)
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 400
+                        ToolTip.text: qsTr("Search")
                         onClicked: win.openSearch()
                     }
 
@@ -595,14 +614,59 @@ ApplicationWindow {
                             spacing: 0
 
                             Item {
+                                id: bookCanvas
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
+
+                                readonly property bool twoPageSpread: backend.paginated
+                                                                      && backend.pageColumns === 2
+                                                                      && width > height
 
                                 Loader {
                                     id: readerLoader
                                     anchors.fill: parent
                                     active: win.readerEverOpened && !backend.stubReader
                                     source: "qrc:/ReaderSurface.qml"
+                                }
+
+                                // On-page bookmark ribbon: hangs down the center gutter
+                                // in two-page mode, or along the outer edge in single-page mode.
+                                Canvas {
+                                    id: pageBookmarkRibbon
+                                    objectName: "pageBookmarkRibbon"
+                                    z: 5
+                                    width: 18
+                                    height: 44
+                                    y: 0
+                                    x: bookCanvas.twoPageSpread
+                                       ? Math.round((bookCanvas.width - width) / 2)
+                                       : (win.rightToLeft ? 32 : Math.max(0, bookCanvas.width - width - 32))
+                                    visible: backend.hasBook && backend.bookmarked && backend.currentCfi !== "omaread:cover"
+
+                                    readonly property color ribbonColor: theme.accent
+                                    onRibbonColorChanged: requestPaint()
+                                    onVisibleChanged: if (visible) requestPaint()
+
+                                    onPaint: {
+                                        const ctx = getContext("2d")
+                                        ctx.clearRect(0, 0, width, height)
+                                        ctx.fillStyle = ribbonColor.toString()
+                                        ctx.beginPath()
+                                        ctx.moveTo(0, 0)
+                                        ctx.lineTo(width, 0)
+                                        ctx.lineTo(width, height)
+                                        ctx.lineTo(width / 2, height - 10)
+                                        ctx.lineTo(0, height)
+                                        ctx.closePath()
+                                        ctx.fill()
+
+                                        // Subtle fold shadow at the top edge where it meets the bar.
+                                        const grad = ctx.createLinearGradient(0, 0, 0, 8)
+                                        grad.addColorStop(0, "rgba(0, 0, 0, 0.28)")
+                                        grad.addColorStop(1, "rgba(0, 0, 0, 0)")
+                                        ctx.fillStyle = grad
+                                        ctx.fillRect(0, 0, width, 8)
+                                    }
                                 }
 
                                 // Lightweight reader surface used by offscreen unit tests.

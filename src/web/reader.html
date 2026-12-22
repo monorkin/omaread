@@ -10,7 +10,11 @@
         --fg: #e5e5e5;
         --accent: #ffd60a;
         --selection: #2a2a2a;
-        --curl-shadow: rgba(0, 0, 0, 0.50);
+        --curl-angle: -9deg;
+        --curl-back: #242222;
+        --curl-crest: rgba(255, 255, 255, 0.14);
+        --curl-shadow: rgba(0, 0, 0, 0.55);
+        --spine-shadow: rgba(0, 0, 0, 0.34);
     }
     html, body {
         margin: 0;
@@ -52,6 +56,53 @@
         user-select: none;
         -webkit-user-drag: none;
     }
+    #curl-crease,
+    #curl-spine {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0;
+    }
+    #curl-crease {
+        z-index: 14;
+    }
+    #curl-spine {
+        z-index: 13;
+    }
+    /* Promote curl helper layers into Chromium's view-transition top layer
+       only while a curl transition is active. */
+    html[data-transition="curl"] #curl-crease {
+        view-transition-name: curl-crease;
+        opacity: 1;
+        width: 140px;
+        left: -70px;
+        top: -12vh;
+        height: 124vh;
+        background: linear-gradient(
+            90deg,
+            transparent 0%,
+            var(--curl-shadow) 22%,
+            var(--curl-back) 36%,
+            var(--curl-crest) 50%,
+            var(--curl-back) 64%,
+            var(--curl-shadow) 78%,
+            transparent 100%
+        );
+    }
+    html[data-transition="curl"][data-spread="2"] #curl-spine {
+        view-transition-name: curl-spine;
+        opacity: 1;
+        width: 44px;
+        left: calc(50% - 22px);
+        top: 0;
+        height: 100vh;
+        background: linear-gradient(
+            90deg,
+            transparent 0%,
+            var(--spine-shadow) 50%,
+            transparent 100%
+        );
+    }
     #footnote-popup {
         position: fixed;
         left: 50%;
@@ -83,14 +134,23 @@
     ::view-transition {
         background: var(--bg);
     }
-    ::view-transition-group(root) {
+    ::view-transition-group(root),
+    ::view-transition-group(curl-crease),
+    ::view-transition-group(curl-spine) {
         animation: none;
     }
     ::view-transition-old(root),
-    ::view-transition-new(root) {
+    ::view-transition-new(root),
+    ::view-transition-old(curl-crease),
+    ::view-transition-new(curl-crease),
+    ::view-transition-old(curl-spine),
+    ::view-transition-new(curl-spine) {
         mix-blend-mode: normal;
-        background: var(--bg);
         backface-visibility: hidden;
+    }
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+        background: var(--bg);
     }
 
     /* Fade: true cross-dissolve between old and new page */
@@ -139,68 +199,72 @@
         to   { transform: translateX(0); }
     }
 
-    /* Curl: turning physical page away to reveal the new page underneath */
+    /* Curl: angled rolling page curl sweeping across the spread.
+       In 2-page spread mode, the right page peels off the right side, crests
+       across the center spine, and lays the new left page down over the left. */
+    html[data-transition="curl"]::view-transition-old(curl-crease),
+    html[data-transition="curl"]::view-transition-old(curl-spine) {
+        display: none;
+    }
+    html[data-transition="curl"]::view-transition-group(curl-spine) {
+        z-index: 3;
+    }
+    html[data-transition="curl"]::view-transition-group(curl-crease) {
+        z-index: 4;
+    }
+    html[data-transition="curl"][data-spread="2"]::view-transition-new(curl-spine) {
+        animation: omaread-spine-pulse 380ms ease-in-out both;
+    }
+    @keyframes omaread-spine-pulse {
+        0%   { opacity: 0; }
+        45%  { opacity: 1; }
+        100% { opacity: 0; }
+    }
+
     html[data-transition="curl"][data-dir="forward"]::view-transition-new(root) {
         z-index: 1;
-        animation: omaread-under-reveal 320ms cubic-bezier(0.25, 0.85, 0.35, 1) both;
+        animation: none;
     }
     html[data-transition="curl"][data-dir="forward"]::view-transition-old(root) {
         z-index: 2;
-        transform-origin: left center;
-        box-shadow: 20px 0 44px var(--curl-shadow);
-        animation: omaread-curl-forward 320ms cubic-bezier(0.32, 0.72, 0.25, 1) both;
+        animation: omaread-curl-clip-forward 380ms cubic-bezier(0.32, 0.08, 0.24, 1) both;
     }
+    html[data-transition="curl"][data-dir="forward"]::view-transition-new(curl-crease) {
+        animation: omaread-curl-crease-forward 380ms cubic-bezier(0.32, 0.08, 0.24, 1) both;
+    }
+    @keyframes omaread-curl-clip-forward {
+        from { clip-path: polygon(0% 0%, 112% 0%, 100% 100%, 0% 100%); }
+        to   { clip-path: polygon(0% 0%, 0% 0%, -12% 100%, 0% 100%); }
+    }
+    @keyframes omaread-curl-crease-forward {
+        0%   { transform: translateX(106vw) skewX(var(--curl-angle)) scaleX(0.35); opacity: 0; }
+        12%  { opacity: 1; }
+        50%  { transform: translateX(50vw) skewX(var(--curl-angle)) scaleX(1.15); opacity: 1; }
+        88%  { opacity: 0.9; }
+        100% { transform: translateX(-6vw) skewX(var(--curl-angle)) scaleX(0.35); opacity: 0; }
+    }
+
     html[data-transition="curl"][data-dir="backward"]::view-transition-old(root) {
         z-index: 1;
-        animation: omaread-under-cover 320ms cubic-bezier(0.25, 0.85, 0.35, 1) both;
+        animation: none;
     }
     html[data-transition="curl"][data-dir="backward"]::view-transition-new(root) {
         z-index: 2;
-        transform-origin: left center;
-        box-shadow: 20px 0 44px var(--curl-shadow);
-        animation: omaread-curl-backward 320ms cubic-bezier(0.22, 0.85, 0.32, 1) both;
+        animation: omaread-curl-clip-backward 380ms cubic-bezier(0.32, 0.08, 0.24, 1) both;
     }
-    @keyframes omaread-curl-forward {
-        0% {
-            transform: perspective(2400px) rotateY(0deg);
-            filter: brightness(1);
-            opacity: 1;
-        }
-        65% {
-            transform: perspective(2400px) rotateY(-72deg);
-            filter: brightness(0.84);
-            opacity: 0.96;
-        }
-        100% {
-            transform: perspective(2400px) rotateY(-96deg);
-            filter: brightness(0.72);
-            opacity: 0;
-        }
+    html[data-transition="curl"][data-dir="backward"]::view-transition-new(curl-crease) {
+        animation: omaread-curl-crease-backward 380ms cubic-bezier(0.32, 0.08, 0.24, 1) both;
     }
-    @keyframes omaread-curl-backward {
-        0% {
-            transform: perspective(2400px) rotateY(-96deg);
-            filter: brightness(0.72);
-            opacity: 0;
-        }
-        35% {
-            transform: perspective(2400px) rotateY(-64deg);
-            filter: brightness(0.86);
-            opacity: 0.96;
-        }
-        100% {
-            transform: perspective(2400px) rotateY(0deg);
-            filter: brightness(1);
-            opacity: 1;
-        }
+    @keyframes omaread-curl-clip-backward {
+        from { clip-path: polygon(0% 0%, -12% 0%, 0% 100%, 0% 100%); }
+        to   { clip-path: polygon(0% 0%, 100% 0%, 112% 100%, 0% 100%); }
     }
-    @keyframes omaread-under-reveal {
-        from { filter: brightness(0.88); }
-        to   { filter: brightness(1); }
-    }
-    @keyframes omaread-under-cover {
-        from { filter: brightness(1); }
-        to   { filter: brightness(0.88); }
+    @keyframes omaread-curl-crease-backward {
+        0%   { transform: translateX(-6vw) skewX(var(--curl-angle)) scaleX(0.35); opacity: 0; }
+        12%  { opacity: 1; }
+        50%  { transform: translateX(50vw) skewX(var(--curl-angle)) scaleX(1.15); opacity: 1; }
+        88%  { opacity: 0.9; }
+        100% { transform: translateX(106vw) skewX(var(--curl-angle)) scaleX(0.35); opacity: 0; }
     }
 </style>
 <script src="omaread://app/qwebchannel.js"></script>
@@ -209,6 +273,8 @@
 <div id="cover-page" aria-label="Book cover">
     <img id="cover-image" alt="Book cover">
 </div>
+<div id="curl-spine" aria-hidden="true"></div>
+<div id="curl-crease" aria-hidden="true"></div>
 <div id="footnote-popup" role="dialog" aria-label="Footnote"></div>
 <script type="module" src="omaread://app/omaread-bridge.js"></script>
 </body>

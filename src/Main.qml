@@ -762,324 +762,516 @@ ApplicationWindow {
         }
     }
 
-    // Typography and layout controls popover (A).
+    // Typography and layout popover (A), anchored below the Aa button so the
+    // book remains un-dimmed and readable while tuning settings live.
     Popup {
         id: typographyPopup
         objectName: "typographyPopup"
-        anchors.centerIn: Overlay.overlay
-        modal: true
+        x: win.rightToLeft ? 16 : Math.max(16, win.width - width - 16)
+        y: 54
+        modal: false
+        dim: false
         focus: true
-        padding: 20
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        padding: 16
         Material.theme: theme.light ? Material.Light : Material.Dark
         Material.accent: theme.accent
-        Material.background: win.panelColor
+        Material.background: theme.background
         Material.foreground: theme.foreground
-        Overlay.modal: Rectangle {
-            color: theme.light ? Qt.alpha(theme.foreground, 0.22) : Qt.alpha("#000000", 0.55)
-        }
         background: Rectangle {
             color: theme.background
             border.color: win.borderColor
+            border.width: 1
             radius: theme.radius
         }
 
         ColumnLayout {
-            implicitWidth: 340
+            implicitWidth: 324
             spacing: 12
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 
-            Label {
-                text: qsTr("Reading appearance")
-                font.pixelSize: 15
-                font.bold: true
-                color: theme.foreground
-            }
-
+            // Header + Font size stepper on one compact row.
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
 
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("Font size")
-                    color: win.mutedColor
-                }
-
-                Button {
-                    text: "−"
-                    focusPolicy: Qt.NoFocus
-                    Material.roundedScale: Math.min(4, theme.radius)
-                    Material.background: win.panelColor
-                    Material.foreground: theme.foreground
-                    onClicked: backend.decreaseFontSize()
-                }
-
-                Label {
-                    objectName: "fontSizeLabel"
-                    Layout.preferredWidth: 44
-                    horizontalAlignment: Text.AlignHCenter
-                    text: backend.fontSize + "px"
+                    text: qsTr("Reading appearance")
+                    font.pixelSize: 13
+                    font.bold: true
                     color: theme.foreground
                 }
 
-                Button {
-                    text: "+"
-                    focusPolicy: Qt.NoFocus
-                    Material.roundedScale: Math.min(4, theme.radius)
-                    Material.background: win.panelColor
-                    Material.foreground: theme.foreground
-                    onClicked: backend.increaseFontSize()
-                }
-            }
+                Rectangle {
+                    Layout.preferredHeight: 30
+                    Layout.preferredWidth: 118
+                    radius: Math.min(4, theme.radius)
+                    color: win.panelColor
+                    border.color: win.borderColor
 
-            Label {
-                text: qsTr("Font")
-                font.pixelSize: 12
-                color: win.mutedColor
-            }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        spacing: 0
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 6
+                        AbstractButton {
+                            id: decSizeBtn
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.fillHeight: true
+                            focusPolicy: Qt.NoFocus
+                            onClicked: backend.decreaseFontSize()
+                            background: Rectangle {
+                                radius: Math.max(0, Math.min(3, theme.radius - 1))
+                                color: decSizeBtn.hovered ? win.borderColor : "transparent"
+                            }
+                            contentItem: Label {
+                                text: "A−"
+                                font.pixelSize: 11
+                                font.bold: true
+                                color: theme.foreground
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
 
-                Repeater {
-                    model: [
-                        { id: "serif", label: qsTr("Serif"), family: backend.previewFontFamily("serif"), size: 13 },
-                        { id: "sans", label: qsTr("Sans"), family: backend.previewFontFamily("sans"), size: 12 },
-                        { id: "mono", label: qsTr("Mono"), family: backend.previewFontFamily("mono"), size: 12 },
-                        { id: "dyslexic", label: qsTr("Dyslexic"), family: dyslexicFont.name, size: 11 }
-                    ]
-                    delegate: Button {
-                        required property var modelData
-                        objectName: "fontButton_" + modelData.id
-                        Layout.fillWidth: true
-                        text: modelData.label
-                        highlighted: backend.fontFamily === modelData.id
-                        focusPolicy: Qt.NoFocus
-                        Material.roundedScale: Math.min(4, theme.radius)
-                        Material.background: highlighted ? theme.accent : win.panelColor
-                        onClicked: backend.fontFamily = modelData.id
-                        contentItem: Label {
-                            text: modelData.label
-                            font.family: modelData.family
-                            font.pixelSize: modelData.size
-                            color: backend.fontFamily === modelData.id ? theme.accentForeground : theme.foreground
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
+                        AbstractButton {
+                            id: resetSizeBtn
+                            Layout.preferredWidth: 38
+                            Layout.fillHeight: true
+                            focusPolicy: Qt.NoFocus
+                            onClicked: backend.resetFontSize()
+                            background: Rectangle {
+                                radius: Math.max(0, Math.min(3, theme.radius - 1))
+                                color: resetSizeBtn.hovered ? win.borderColor : "transparent"
+                            }
+                            contentItem: Label {
+                                objectName: "fontSizeLabel"
+                                text: backend.fontSize
+                                font.pixelSize: 12
+                                color: theme.foreground
+                                opacity: 0.78
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+
+                        AbstractButton {
+                            id: incSizeBtn
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.fillHeight: true
+                            focusPolicy: Qt.NoFocus
+                            onClicked: backend.increaseFontSize()
+                            background: Rectangle {
+                                radius: Math.max(0, Math.min(3, theme.radius - 1))
+                                color: incSizeBtn.hovered ? win.borderColor : "transparent"
+                            }
+                            contentItem: Label {
+                                text: "A+"
+                                font.pixelSize: 12
+                                font.bold: true
+                                color: theme.foreground
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
                         }
                     }
                 }
             }
 
-            Label {
-                text: qsTr("Line spacing")
-                font.pixelSize: 12
-                color: win.mutedColor
-            }
-
-            RowLayout {
+            // Font family segmented bar.
+            ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 6
+                spacing: 5
 
-                Repeater {
-                    model: [
-                        { id: "tight", label: qsTr("Tight") },
-                        { id: "normal", label: qsTr("Normal") },
-                        { id: "wide", label: qsTr("Wide") }
-                    ]
-                    delegate: Button {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        text: modelData.label
-                        highlighted: backend.lineSpacing === modelData.id
-                        focusPolicy: Qt.NoFocus
-                        Material.roundedScale: Math.min(4, theme.radius)
-                        Material.background: highlighted ? theme.accent : win.panelColor
-                        onClicked: backend.lineSpacing = modelData.id
-                        contentItem: Label {
-                            text: modelData.label
-                            font.pixelSize: 12
-                            color: backend.lineSpacing === modelData.id ? theme.accentForeground : theme.foreground
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
-                        }
-                    }
+                Label {
+                    text: qsTr("Font")
+                    font.pixelSize: 11
+                    color: theme.foreground
+                    opacity: 0.62
                 }
-            }
 
-            Label {
-                text: qsTr("Margins")
-                font.pixelSize: 12
-                color: win.mutedColor
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 6
-
-                Repeater {
-                    model: [
-                        { id: "narrow", label: qsTr("Narrow") },
-                        { id: "normal", label: qsTr("Normal") },
-                        { id: "wide", label: qsTr("Wide") }
-                    ]
-                    delegate: Button {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        text: modelData.label
-                        highlighted: backend.margins === modelData.id
-                        focusPolicy: Qt.NoFocus
-                        Material.roundedScale: Math.min(4, theme.radius)
-                        Material.background: highlighted ? theme.accent : win.panelColor
-                        onClicked: backend.margins = modelData.id
-                        contentItem: Label {
-                            text: modelData.label
-                            font.pixelSize: 12
-                            color: backend.margins === modelData.id ? theme.accentForeground : theme.foreground
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
-                        }
-                    }
-                }
-            }
-
-            Label {
-                text: qsTr("Layout")
-                font.pixelSize: 12
-                color: win.mutedColor
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 6
-
-                Button {
+                Rectangle {
                     Layout.fillWidth: true
-                    text: qsTr("Paginated")
-                    highlighted: backend.paginated
-                    focusPolicy: Qt.NoFocus
-                    Material.roundedScale: Math.min(4, theme.radius)
-                    Material.background: highlighted ? theme.accent : win.panelColor
-                    onClicked: backend.paginated = true
-                    contentItem: Label {
-                        text: qsTr("Paginated")
-                        font.pixelSize: 12
-                        color: backend.paginated ? theme.accentForeground : theme.foreground
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                }
+                    Layout.preferredHeight: 34
+                    radius: Math.min(4, theme.radius)
+                    color: win.panelColor
+                    border.color: win.borderColor
 
-                Button {
-                    Layout.fillWidth: true
-                    text: qsTr("Scrolled")
-                    highlighted: !backend.paginated
-                    focusPolicy: Qt.NoFocus
-                    Material.roundedScale: Math.min(4, theme.radius)
-                    Material.background: highlighted ? theme.accent : win.panelColor
-                    onClicked: backend.paginated = false
-                    contentItem: Label {
-                        text: qsTr("Scrolled")
-                        font.pixelSize: 12
-                        color: !backend.paginated ? theme.accentForeground : theme.foreground
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 3
+                        spacing: 2
+
+                        Repeater {
+                            model: [
+                                { id: "serif", label: qsTr("Serif"), family: backend.previewFontFamily("serif"), size: 13 },
+                                { id: "sans", label: qsTr("Sans"), family: backend.previewFontFamily("sans"), size: 12 },
+                                { id: "mono", label: qsTr("Mono"), family: backend.previewFontFamily("mono"), size: 12 },
+                                { id: "dyslexic", label: qsTr("Dyslexic"), family: dyslexicFont.name, size: 11 }
+                            ]
+                            delegate: AbstractButton {
+                                id: fontSeg
+                                required property var modelData
+                                readonly property bool selected: backend.fontFamily === modelData.id
+                                objectName: "fontButton_" + modelData.id
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: modelData.id === "dyslexic" ? 96 : 64
+                                Layout.fillHeight: true
+                                padding: 0
+                                leftPadding: 4
+                                rightPadding: 4
+                                focusPolicy: Qt.NoFocus
+                                onClicked: backend.fontFamily = modelData.id
+                                background: Rectangle {
+                                    radius: Math.max(0, Math.min(3, theme.radius - 1))
+                                    color: fontSeg.selected ? theme.accent
+                                         : (fontSeg.hovered ? win.borderColor : "transparent")
+                                }
+                                contentItem: Label {
+                                    text: fontSeg.modelData.label
+                                    font.family: fontSeg.modelData.family
+                                    font.pixelSize: fontSeg.modelData.size
+                                    color: fontSeg.selected ? theme.accentForeground : theme.foreground
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
                     }
                 }
             }
 
-            RowLayout {
+            // Line spacing segmented bar.
+            ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 6
+                spacing: 5
+
+                Label {
+                    text: qsTr("Line spacing")
+                    font.pixelSize: 11
+                    color: theme.foreground
+                    opacity: 0.62
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 32
+                    radius: Math.min(4, theme.radius)
+                    color: win.panelColor
+                    border.color: win.borderColor
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 3
+                        spacing: 2
+
+                        Repeater {
+                            model: [
+                                { id: "tight", label: qsTr("Tight") },
+                                { id: "normal", label: qsTr("Normal") },
+                                { id: "wide", label: qsTr("Wide") }
+                            ]
+                            delegate: AbstractButton {
+                                id: spacingSeg
+                                required property var modelData
+                                readonly property bool selected: backend.lineSpacing === modelData.id
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                Layout.fillHeight: true
+                                padding: 0
+                                leftPadding: 4
+                                rightPadding: 4
+                                focusPolicy: Qt.NoFocus
+                                onClicked: backend.lineSpacing = modelData.id
+                                background: Rectangle {
+                                    radius: Math.max(0, Math.min(3, theme.radius - 1))
+                                    color: spacingSeg.selected ? theme.accent
+                                         : (spacingSeg.hovered ? win.borderColor : "transparent")
+                                }
+                                contentItem: Label {
+                                    text: spacingSeg.modelData.label
+                                    font.pixelSize: 12
+                                    color: spacingSeg.selected ? theme.accentForeground : theme.foreground
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Margins segmented bar.
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 5
+
+                Label {
+                    text: qsTr("Margins")
+                    font.pixelSize: 11
+                    color: theme.foreground
+                    opacity: 0.62
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 32
+                    radius: Math.min(4, theme.radius)
+                    color: win.panelColor
+                    border.color: win.borderColor
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 3
+                        spacing: 2
+
+                        Repeater {
+                            model: [
+                                { id: "narrow", label: qsTr("Narrow") },
+                                { id: "normal", label: qsTr("Normal") },
+                                { id: "wide", label: qsTr("Wide") }
+                            ]
+                            delegate: AbstractButton {
+                                id: marginSeg
+                                required property var modelData
+                                readonly property bool selected: backend.margins === modelData.id
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                Layout.fillHeight: true
+                                padding: 0
+                                leftPadding: 4
+                                rightPadding: 4
+                                focusPolicy: Qt.NoFocus
+                                onClicked: backend.margins = modelData.id
+                                background: Rectangle {
+                                    radius: Math.max(0, Math.min(3, theme.radius - 1))
+                                    color: marginSeg.selected ? theme.accent
+                                         : (marginSeg.hovered ? win.borderColor : "transparent")
+                                }
+                                contentItem: Label {
+                                    text: marginSeg.modelData.label
+                                    font.pixelSize: 12
+                                    color: marginSeg.selected ? theme.accentForeground : theme.foreground
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: win.borderColor
+            }
+
+            // Unified Layout segmented bar: 1 page | 2 pages | Scrolled.
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 5
+
+                Label {
+                    text: qsTr("Layout")
+                    font.pixelSize: 11
+                    color: theme.foreground
+                    opacity: 0.62
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 32
+                    radius: Math.min(4, theme.radius)
+                    color: win.panelColor
+                    border.color: win.borderColor
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 3
+                        spacing: 2
+
+                        AbstractButton {
+                            id: onePageSeg
+                            objectName: "onePageButton"
+                            readonly property bool selected: backend.paginated && backend.pageColumns === 1
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.fillHeight: true
+                            focusPolicy: Qt.NoFocus
+                            onClicked: { backend.paginated = true; backend.pageColumns = 1 }
+                            background: Rectangle {
+                                radius: Math.max(0, Math.min(3, theme.radius - 1))
+                                color: onePageSeg.selected ? theme.accent
+                                     : (onePageSeg.hovered ? win.borderColor : "transparent")
+                            }
+                            contentItem: Label {
+                                text: qsTr("1 page")
+                                font.pixelSize: 12
+                                color: onePageSeg.selected ? theme.accentForeground : theme.foreground
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        AbstractButton {
+                            id: twoPagesSeg
+                            objectName: "twoPagesButton"
+                            readonly property bool selected: backend.paginated && backend.pageColumns === 2
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.fillHeight: true
+                            focusPolicy: Qt.NoFocus
+                            onClicked: { backend.paginated = true; backend.pageColumns = 2 }
+                            background: Rectangle {
+                                radius: Math.max(0, Math.min(3, theme.radius - 1))
+                                color: twoPagesSeg.selected ? theme.accent
+                                     : (twoPagesSeg.hovered ? win.borderColor : "transparent")
+                            }
+                            contentItem: Label {
+                                text: qsTr("2 pages")
+                                font.pixelSize: 12
+                                color: twoPagesSeg.selected ? theme.accentForeground : theme.foreground
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        AbstractButton {
+                            id: scrolledSeg
+                            objectName: "scrolledButton"
+                            readonly property bool selected: !backend.paginated
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.fillHeight: true
+                            focusPolicy: Qt.NoFocus
+                            onClicked: backend.paginated = false
+                            background: Rectangle {
+                                radius: Math.max(0, Math.min(3, theme.radius - 1))
+                                color: scrolledSeg.selected ? theme.accent
+                                     : (scrolledSeg.hovered ? win.borderColor : "transparent")
+                            }
+                            contentItem: Label {
+                                text: qsTr("Scrolled")
+                                font.pixelSize: 12
+                                color: scrolledSeg.selected ? theme.accentForeground : theme.foreground
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Page transition segmented bar (paginated mode only).
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 5
                 visible: backend.paginated
 
-                Button {
-                    objectName: "onePageButton"
-                    Layout.fillWidth: true
-                    text: qsTr("1 page")
-                    highlighted: backend.pageColumns === 1
-                    focusPolicy: Qt.NoFocus
-                    Material.roundedScale: Math.min(4, theme.radius)
-                    Material.background: highlighted ? theme.accent : win.panelColor
-                    onClicked: backend.pageColumns = 1
-                    contentItem: Label {
-                        text: qsTr("1 page")
-                        font.pixelSize: 12
-                        color: backend.pageColumns === 1 ? theme.accentForeground : theme.foreground
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
+                Label {
+                    text: qsTr("Page transition")
+                    font.pixelSize: 11
+                    color: theme.foreground
+                    opacity: 0.62
                 }
 
-                Button {
-                    objectName: "twoPagesButton"
+                Rectangle {
                     Layout.fillWidth: true
-                    text: qsTr("2 pages")
-                    highlighted: backend.pageColumns === 2
-                    focusPolicy: Qt.NoFocus
-                    Material.roundedScale: Math.min(4, theme.radius)
-                    Material.background: highlighted ? theme.accent : win.panelColor
-                    onClicked: backend.pageColumns = 2
-                    contentItem: Label {
-                        text: qsTr("2 pages")
-                        font.pixelSize: 12
-                        color: backend.pageColumns === 2 ? theme.accentForeground : theme.foreground
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                }
-            }
+                    Layout.preferredHeight: 32
+                    radius: Math.min(4, theme.radius)
+                    color: win.panelColor
+                    border.color: win.borderColor
 
-            Label {
-                text: qsTr("Page transition")
-                font.pixelSize: 12
-                color: win.mutedColor
-                visible: backend.paginated
-            }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 3
+                        spacing: 2
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 6
-                visible: backend.paginated
-
-                Repeater {
-                    model: [
-                        { id: "none", label: qsTr("None") },
-                        { id: "fade", label: qsTr("Fade") },
-                        { id: "swipe", label: qsTr("Swipe") },
-                        { id: "curl", label: qsTr("Curl") }
-                    ]
-                    delegate: Button {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        text: modelData.label
-                        highlighted: backend.pageTransition === modelData.id
-                        focusPolicy: Qt.NoFocus
-                        Material.roundedScale: Math.min(4, theme.radius)
-                        Material.background: highlighted ? theme.accent : win.panelColor
-                        onClicked: backend.pageTransition = modelData.id
-                        contentItem: Label {
-                            text: modelData.label
-                            font.pixelSize: 12
-                            color: backend.pageTransition === modelData.id ? theme.accentForeground : theme.foreground
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
+                        Repeater {
+                            model: [
+                                { id: "none", label: qsTr("None") },
+                                { id: "fade", label: qsTr("Fade") },
+                                { id: "swipe", label: qsTr("Swipe") },
+                                { id: "curl", label: qsTr("Curl") }
+                            ]
+                            delegate: AbstractButton {
+                                id: transSeg
+                                required property var modelData
+                                readonly property bool selected: backend.pageTransition === modelData.id
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                Layout.fillHeight: true
+                                padding: 0
+                                leftPadding: 4
+                                rightPadding: 4
+                                focusPolicy: Qt.NoFocus
+                                onClicked: backend.pageTransition = modelData.id
+                                background: Rectangle {
+                                    radius: Math.max(0, Math.min(3, theme.radius - 1))
+                                    color: transSeg.selected ? theme.accent
+                                         : (transSeg.hovered ? win.borderColor : "transparent")
+                                }
+                                contentItem: Label {
+                                    text: transSeg.modelData.label
+                                    font.pixelSize: 12
+                                    color: transSeg.selected ? theme.accentForeground : theme.foreground
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    elide: Text.ElideRight
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            Switch {
+            // Compact Justify text row with clean toggle pill.
+            RowLayout {
                 Layout.fillWidth: true
-                text: qsTr("Justify text")
-                checked: backend.justify
-                focusPolicy: Qt.NoFocus
-                onToggled: backend.justify = checked
+                Layout.topMargin: 2
+                spacing: 8
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Justify text")
+                    font.pixelSize: 12
+                    color: theme.foreground
+                }
+
+                Rectangle {
+                    Layout.preferredWidth: 36
+                    Layout.preferredHeight: 20
+                    radius: 10
+                    color: backend.justify ? theme.accent : win.panelColor
+                    border.color: backend.justify ? theme.accent : win.borderColor
+
+                    Rectangle {
+                        width: 14
+                        height: 14
+                        radius: 7
+                        y: 3
+                        x: backend.justify ? 19 : 3
+                        color: backend.justify ? theme.accentForeground : win.mutedColor
+                        Behavior on x { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: backend.toggleJustify()
+                    }
+                }
             }
         }
     }

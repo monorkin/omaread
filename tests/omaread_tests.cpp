@@ -567,11 +567,21 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!sidebar->isVisible());
 
-        // A opens reading appearance popup, Escape closes it.
+        // A opens reading appearance popup, clicking font buttons updates fontFamily, Escape closes it.
         auto *typePopup = window->findChild<QObject *>("typographyPopup");
         QVERIFY(typePopup);
         QTest::keyClick(window, Qt::Key_A);
         QTRY_VERIFY(typePopup->property("opened").toBool());
+        auto *popupContent = typePopup->property("contentItem").value<QQuickItem *>();
+        QVERIFY(popupContent);
+        auto *dyslexicBtn = item(popupContent, "fontButton_dyslexic");
+        QVERIFY(dyslexicBtn);
+        QMetaObject::invokeMethod(dyslexicBtn, "clicked");
+        QCOMPARE(backend.fontFamily(), QString("dyslexic"));
+        auto *serifBtn = item(popupContent, "fontButton_serif");
+        QVERIFY(serifBtn);
+        QMetaObject::invokeMethod(serifBtn, "clicked");
+        QCOMPARE(backend.fontFamily(), QString("serif"));
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!typePopup->property("visible").toBool());
 

@@ -852,13 +852,14 @@ ApplicationWindow {
                     ]
                     delegate: Button {
                         required property var modelData
+                        objectName: "fontButton_" + modelData.id
                         Layout.fillWidth: true
                         text: modelData.label
                         highlighted: backend.fontFamily === modelData.id
                         focusPolicy: Qt.NoFocus
                         Material.roundedScale: Math.min(4, theme.radius)
                         Material.background: highlighted ? theme.accent : win.panelColor
-                        onClicked: backend.setFontFamily(modelData.id)
+                        onClicked: backend.fontFamily = modelData.id
                         contentItem: Label {
                             text: modelData.label
                             font.family: modelData.family

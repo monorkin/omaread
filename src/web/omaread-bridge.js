@@ -313,12 +313,16 @@ const buildReaderCSS = s => {
             font-size: ${s.fontSize}px !important;
             line-height: ${lineHeight} !important;
         }
+        /* Override publisher font declarations on divs, sections, spans, and
+           classed paragraphs while preserving monospace code blocks. */
+        body *:not(pre):not(code):not(kbd):not(samp):not(tt) {
+            font-family: ${family} !important;
+        }
         p, li, blockquote, dd, div {
             color: inherit !important;
             background-color: transparent !important;
         }
         p, li, blockquote, dd {
-            font-family: inherit !important;
             line-height: ${lineHeight} !important;
             text-align: ${s.justify ? 'justify' : 'start'};
             hyphens: auto;
@@ -331,7 +335,6 @@ const buildReaderCSS = s => {
         }
         h1, h2, h3, h4, h5, h6 {
             color: inherit !important;
-            font-family: inherit !important;
             line-height: 1.25 !important;
             break-after: avoid;
         }

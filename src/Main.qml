@@ -308,6 +308,25 @@ ApplicationWindow {
                             text: qsTr("Drag an EPUB, MOBI, AZW3, FB2, or CBZ file onto this window, or press Ctrl+O.")
                             color: win.mutedColor
                         }
+
+                        Button {
+                            id: openButton
+                            objectName: "openButton"
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.topMargin: 8
+                            text: qsTr("Open Book")
+                            highlighted: true
+                            focusPolicy: Qt.NoFocus
+                            Material.roundedScale: theme.radius
+                            onClicked: backend.pickBook()
+                            contentItem: Label {
+                                text: openButton.text
+                                font: openButton.font
+                                color: theme.accentForeground
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
                     }
                 }
 

@@ -506,6 +506,12 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
 
+        // Empty state keeps an Open Book button whose caption reads on the accent.
+        auto *openBtn = item(window->contentItem(), "openButton");
+        QVERIFY(openBtn);
+        QCOMPARE(openBtn->property("contentItem").value<QQuickItem *>()->property("color").value<QColor>(),
+                 theme.accentForeground());
+
         // Bare O does not trigger the picker; Ctrl+O opens a book.
         QTest::keyClick(window, Qt::Key_O);
         QVERIFY(!backend.hasBook());

@@ -4,7 +4,9 @@
 #include <QString>
 #include <QUrl>
 #include <QVariantList>
+#include <memory>
 
+class BookStore;
 class FilePicker;
 
 class Backend : public QObject {
@@ -43,8 +45,14 @@ class Backend : public QObject {
 
 public:
     explicit Backend(FilePicker *filePicker = nullptr,
-                     const QString &statePath = QString(),
+                     const QString &configPath = QString(),
+                     const QString &dbPath = QString(),
                      QObject *parent = nullptr);
+    ~Backend() override;
+
+    QString configPath() const { return m_configPath; }
+    QString dbPath() const { return m_dbPath; }
+    QString bookId() const { return m_bookId; }
 
     bool hasBook() const { return !m_bookPath.isEmpty(); }
     bool loading() const { return m_loading; }
@@ -114,7 +122,9 @@ public:
 
     Q_INVOKABLE QString addHighlight(const QString &cfi, const QString &text,
                                      const QString &color, const QString &note,
-                                     const QString &chapter, double progress);
+                                     const QString &chapter, double progress,
+                                     const QString &prefix = QString(),
+                                     const QString &suffix = QString());
     Q_INVOKABLE void updateHighlight(const QString &cfi, const QString &color, const QString &note);
     Q_INVOKABLE void removeHighlight(const QString &cfi);
     Q_INVOKABLE QVariantMap highlightByCfi(const QString &cfi) const;
@@ -135,7 +145,8 @@ public:
     Q_INVOKABLE void onSearchResultBatch(const QString &resultsJson, bool done);
     Q_INVOKABLE void onReaderKey(const QString &key, bool ctrl, bool shift);
     Q_INVOKABLE void onTextSelected(const QString &cfi, const QString &text, const QString &chapter,
-                                    double progress, double x, double y, double width, double height);
+                                    double progress, double x, double y, double width, double height,
+                                    const QString &prefix = QString(), const QString &suffix = QString());
     Q_INVOKABLE void onSelectionCleared();
     Q_INVOKABLE void onHighlightActivated(const QString &cfi, double x, double y,
                                           double width, double height);
@@ -170,20 +181,24 @@ signals:
     void highlightActivated(const QString &cfi, double x, double y, double width, double height);
 
 private:
-    void loadState();
-    void saveState() const;
+    void loadConfig();
+    void saveConfig() const;
+    void applyStyleObject(const QJsonObject &style);
+    void migrateLegacyStateIfNeeded(const QString &legacyStatePath);
     void setError(const QString &message);
-    void saveCurrentPosition();
     void reloadCurrentBookmarks();
     void reloadCurrentHighlights();
 
     FilePicker *m_filePicker = nullptr;
-    QString m_statePath;
+    QString m_configPath;
+    QString m_dbPath;
+    std::unique_ptr<BookStore> m_store;
 
     bool m_loading = false;
     bool m_stubReader = false;
 
     QString m_bookPath;
+    QString m_bookId;
     QString m_bookTitle;
     QString m_bookAuthor;
     QString m_chapterTitle;
@@ -196,12 +211,12 @@ private:
     QVariantList m_toc;
     QVariantList m_bookmarks;
     QVariantList m_highlights;
-    QVariantMap m_positionsByBook;
-    QVariantMap m_bookmarksByBook;
-    QVariantMap m_highlightsByBook;
     QVariantList m_searchResults;
     bool m_searching = false;
     QString m_errorMessage;
+    QString m_pendingSelCfi;
+    QString m_pendingSelPrefix;
+    QString m_pendingSelSuffix;
 
     int m_fontSize = 19;
     QString m_lineSpacing = QStringLiteral("normal");

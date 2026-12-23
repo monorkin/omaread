@@ -78,6 +78,9 @@ private:
         int charEnd = 0;
         QString color;
         bool hasNote = false;
+        QString text;
+        QString prefix;
+        QString suffix;
     };
 
     struct LegacyHighlight {

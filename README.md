@@ -9,7 +9,7 @@ Reads **EPUB**, **MOBI**, **AZW3 / KF8**, **FB2**, and **CBZ** books in a single
 - **C++20 + Qt 6 Widgets + CMake** (no Chromium, no QML runtime, single process)
 - Native C++ book parsers (**libzip** BSD + **pugixml** MIT + native PalmDOC/HUFF-CDIC/KF8 decoder)
 - **[litehtml](https://github.com/litehtml/litehtml)** (BSD-3-Clause) HTML5/CSS3 layout engine painted natively with `QPainter` — single process, no Chromium/WebEngine overhead
-- Atomic state persistence (`QSaveFile`) for per-book reading positions, bookmarks, highlights, notes, and typography settings
+- **XDG config + SQLite storage**: global typography settings in `~/.config/omaread/config.json` (atomic `QSaveFile`), and per-book positions, bookmarks, highlights, and notes in `~/.local/share/omaread/books.db` (SQLite WAL mode, keyed by file content hash)
 
 ## Shortcuts
 
@@ -44,4 +44,4 @@ cmake --install build --prefix ~/.local
 
 ## License
 
-MIT. Uses [litehtml](https://github.com/litehtml/litehtml) (BSD-3-Clause), [libzip](https://libzip.org/) (BSD), [pugixml](https://pugixml.org/) (MIT), [OpenDyslexic](https://opendyslexic.org/) (SIL OFL 1.1), and adapts Omarchy's app template & `PortalFilePicker` (MIT).
+MIT. Uses [litehtml](https://github.com/litehtml/litehtml) (BSD-3-Clause), [libzip](https://libzip.org/) (BSD), [pugixml](https://pugixml.org/) (MIT), [woff2](https://github.com/google/woff2) (MIT), [SQLite](https://www.sqlite.org/) (Public Domain), [OpenDyslexic](https://opendyslexic.org/) (SIL OFL 1.1), and adapts Omarchy's app template & `PortalFilePicker` (MIT).

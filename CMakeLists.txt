@@ -14,6 +14,7 @@ find_package(Qt6 REQUIRED COMPONENTS
 find_package(litehtml REQUIRED)
 find_package(libzip REQUIRED)
 find_package(pugixml REQUIRED)
+find_package(SQLite3 REQUIRED)
 find_library(WOFF2DEC_LIB woff2dec)
 find_path(WOFF2_INCLUDE_DIR woff2/decode.h)
 
@@ -23,7 +24,7 @@ add_library(omaread_core STATIC ${omaread_sources})
 target_include_directories(omaread_core PUBLIC src)
 target_link_libraries(omaread_core PUBLIC
   Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::DBus Qt6::Svg
-  litehtml libzip::zip pugixml::pugixml)
+  litehtml libzip::zip pugixml::pugixml SQLite3::SQLite3)
 if(WOFF2DEC_LIB AND WOFF2_INCLUDE_DIR)
   target_include_directories(omaread_core PRIVATE ${WOFF2_INCLUDE_DIR})
   target_link_libraries(omaread_core PUBLIC ${WOFF2DEC_LIB})

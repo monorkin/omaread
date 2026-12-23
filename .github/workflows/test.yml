@@ -35,7 +35,7 @@ jobs:
           pacman -S --noconfirm --needed \
             base-devel cmake dbus ttf-dejavu \
             qt6-base qt6-svg \
-            litehtml libzip pugixml woff2
+            litehtml libzip pugixml woff2 sqlite
 
       - name: Set up a user and a locale
         run: |

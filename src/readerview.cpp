@@ -2673,27 +2673,41 @@ void ReaderView::syncHighlights() {
         const QString cfi = map.value(QStringLiteral("cfi")).toString();
         const QString color = map.value(QStringLiteral("color")).toString();
         const bool hasNote = !map.value(QStringLiteral("note")).toString().trimmed().isEmpty();
+        const QString txt = map.value(QStringLiteral("text")).toString().simplified();
+        const QString prefix = map.value(QStringLiteral("prefix")).toString().simplified();
+        const QString suffix = map.value(QStringLiteral("suffix")).toString().simplified();
         int sec = -1;
         int start = 0;
         int end = 0;
         if (parseLocationToken(cfi, &sec, &start, &end) && end > start) {
-            m_highlights.append({cfi, sec, start, end, color, hasNote});
-        } else {
-            const QString txt = map.value(QStringLiteral("text")).toString().simplified();
-            if (!txt.isEmpty()) {
-                m_legacyHighlights.append({
-                    cfi, txt, color, hasNote,
-                    map.value(QStringLiteral("progress"), -1.0).toDouble()
-                });
-            }
+            m_highlights.append({cfi, sec, start, end, color, hasNote, txt, prefix, suffix});
+        } else if (!txt.isEmpty()) {
+            m_legacyHighlights.append({
+                cfi, txt, color, hasNote,
+                map.value(QStringLiteral("progress"), -1.0).toDouble()
+            });
         }
     }
     resolveLegacyHighlightsForCurrentSection();
 }
 
 void ReaderView::resolveLegacyHighlightsForCurrentSection() {
-    if (m_legacyHighlights.isEmpty() || m_sectionIndex < 0 || m_sectionPlainText.isEmpty())
+    if (m_sectionIndex < 0 || m_sectionPlainText.isEmpty())
         return;
+
+    bool needNorm = !m_legacyHighlights.isEmpty();
+    if (!needNorm) {
+        for (const HighlightSpan &hl : m_highlights) {
+            if (hl.section == m_sectionIndex && !hl.text.isEmpty()
+                && extractRangeText(hl.charStart, hl.charEnd).compare(hl.text, Qt::CaseInsensitive) != 0) {
+                needNorm = true;
+                break;
+            }
+        }
+    }
+    if (!needNorm)
+        return;
+
     QString normPlain;
     QVector<int> origIdx;
     normPlain.reserve(m_sectionPlainText.size());
@@ -2714,6 +2728,66 @@ void ReaderView::resolveLegacyHighlightsForCurrentSection() {
         }
     }
 
+    auto findBestMatch = [&](const QString &text, const QString &prefix, const QString &suffix,
+                             int hintStart, int *startOut, int *endOut) -> bool {
+        const QString needle = text.simplified().toLower();
+        if (needle.isEmpty())
+            return false;
+        const QString pfx = prefix.simplified().toLower();
+        const QString sfx = suffix.simplified().toLower();
+        qsizetype pos = 0;
+        double bestScore = -1e18;
+        int bestS = -1;
+        int bestE = -1;
+        while ((pos = normPlain.indexOf(needle, pos)) >= 0) {
+            if (pos + needle.size() <= origIdx.size()) {
+                double score = 0.0;
+                if (!pfx.isEmpty()) {
+                    const qsizetype pEnd = (pos > 0 && normPlain[pos - 1] == ' ') ? (pos - 1) : pos;
+                    if (pEnd >= pfx.size() && QStringView(normPlain).mid(pEnd - pfx.size(), pfx.size()) == pfx)
+                        score += 1000.0;
+                }
+                if (!sfx.isEmpty()) {
+                    qsizetype sStart = pos + needle.size();
+                    if (sStart < normPlain.size() && normPlain[sStart] == ' ')
+                        ++sStart;
+                    if (sStart + sfx.size() <= normPlain.size()
+                        && QStringView(normPlain).mid(sStart, sfx.size()) == sfx)
+                        score += 1000.0;
+                }
+                const int origS = origIdx[static_cast<int>(pos)];
+                const int origE = origIdx[static_cast<int>(pos + needle.size() - 1)] + 1;
+                if (hintStart >= 0)
+                    score -= std::abs(origS - hintStart) * 0.0001;
+                if (origE > origS && score > bestScore) {
+                    bestScore = score;
+                    bestS = origS;
+                    bestE = origE;
+                }
+            }
+            pos += 1;
+        }
+        if (bestS >= 0 && bestE > bestS) {
+            *startOut = bestS;
+            *endOut = bestE;
+            return true;
+        }
+        return false;
+    };
+
+    for (HighlightSpan &hl : m_highlights) {
+        if (hl.section != m_sectionIndex || hl.text.isEmpty())
+            continue;
+        if (extractRangeText(hl.charStart, hl.charEnd).compare(hl.text, Qt::CaseInsensitive) == 0)
+            continue;
+        int newS = 0;
+        int newE = 0;
+        if (findBestMatch(hl.text, hl.prefix, hl.suffix, hl.charStart, &newS, &newE)) {
+            hl.charStart = newS;
+            hl.charEnd = newE;
+        }
+    }
+
     for (const LegacyHighlight &lh : m_legacyHighlights) {
         bool already = false;
         for (const HighlightSpan &existing : m_highlights) {
@@ -2724,14 +2798,10 @@ void ReaderView::resolveLegacyHighlightsForCurrentSection() {
         }
         if (already)
             continue;
-        const QString needle = lh.text.toLower();
-        const qsizetype pos = normPlain.indexOf(needle);
-        if (pos >= 0 && pos + needle.size() <= origIdx.size()) {
-            const int start = origIdx[static_cast<int>(pos)];
-            const int end = origIdx[static_cast<int>(pos + needle.size() - 1)] + 1;
-            if (end > start)
-                m_highlights.append({lh.cfi, m_sectionIndex, start, end, lh.color, lh.hasNote});
-        }
+        int start = 0;
+        int end = 0;
+        if (findBestMatch(lh.text, QString(), QString(), -1, &start, &end))
+            m_highlights.append({lh.cfi, m_sectionIndex, start, end, lh.color, lh.hasNote, lh.text, QString(), QString()});
     }
 }
 
@@ -3285,9 +3355,11 @@ void ReaderView::mouseReleaseEvent(QMouseEvent *event) {
         if (!text.isEmpty() && m_backend && m_book) {
             const QRectF box = selectionCanvasBox(s, e);
             const double frac = m_backend->progress();
+            const QString pfx = extractRangeText(std::max(0, s - 32), s);
+            const QString sfx = extractRangeText(e, std::min<int>(m_sectionPlainText.size(), e + 32));
             m_backend->onTextSelected(makeHighlightToken(m_sectionIndex, s, e), text,
                                       m_book->sectionTitleFor(m_sectionIndex), frac,
-                                      box.x(), box.y(), box.width(), box.height());
+                                      box.x(), box.y(), box.width(), box.height(), pfx, sfx);
             update();
             event->accept();
             return;
@@ -3352,9 +3424,11 @@ void ReaderView::mouseDoubleClickEvent(QMouseEvent *event) {
     const QString text = extractRangeText(s, e);
     if (!text.isEmpty() && m_backend) {
         const QRectF box = selectionCanvasBox(s, e);
+        const QString pfx = extractRangeText(std::max(0, s - 32), s);
+        const QString sfx = extractRangeText(e, std::min<int>(m_sectionPlainText.size(), e + 32));
         m_backend->onTextSelected(makeHighlightToken(m_sectionIndex, s, e), text,
                                   m_book->sectionTitleFor(m_sectionIndex), m_backend->progress(),
-                                  box.x(), box.y(), box.width(), box.height());
+                                  box.x(), box.y(), box.width(), box.height(), pfx, sfx);
     }
     update();
     event->accept();

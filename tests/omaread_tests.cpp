@@ -1535,6 +1535,121 @@ private slots:
         QVERIFY(restored.highlightByCfi("epubcfi(/6/4!/4/2,/1:0,/1:18)").isEmpty());
     }
 
+    void backendSqliteConcurrencyRenameMigrationAndSelfHealing() {
+        QTemporaryDir dir;
+        const QString bookA = dir.filePath("book-a.epub");
+        const QString bookB = dir.filePath("book-b.epub");
+        const QString movedA = dir.filePath("renamed-folder/book-a-moved.epub");
+        QVERIFY(write(bookA, "PK\x03\x04content-book-alpha-unique-payload"));
+        QVERIFY(write(bookB, "PK\x03\x04content-book-beta-different-payload"));
+
+        const QString configPath = dir.filePath("cfg/config.json");
+        const QString dbPath = dir.filePath("data/books.db");
+
+        {
+            Backend win1(nullptr, configPath, dbPath);
+            Backend win2(nullptr, configPath, dbPath);
+            win1.setStubReader(true);
+            win2.setStubReader(true);
+
+            QVERIFY(win1.openFile(bookA));
+            QVERIFY(win2.openFile(bookB));
+            QVERIFY(win1.bookId() != win2.bookId());
+
+            win1.onRelocate("omaread:loc:2:120", 0.35, "Ch 2", "10 / 28", false, false);
+            win1.toggleBookmark();
+            win1.addHighlight("omaread:hl:2:10:25", "Alpha quote", "green", "Alpha note", "Ch 2", 0.35, "before ", " after");
+
+            win2.onRelocate("omaread:loc:4:400", 0.70, "Ch 4", "20 / 28", false, false);
+            win2.addHighlight("omaread:hl:4:5:18", "Beta quote", "blue", "Beta note", "Ch 4", 0.70);
+
+            Backend win1Same(nullptr, configPath, dbPath);
+            win1Same.setStubReader(true);
+            QVERIFY(win1Same.openFile(bookA));
+            win1Same.addHighlight("omaread:hl:2:50:70", "Second alpha", "pink", "", "Ch 2", 0.40);
+            win1.onRelocate("omaread:loc:2:200", 0.42, "Ch 2", "12 / 28", false, false);
+        }
+
+        QVERIFY(QFileInfo::exists(configPath));
+        QVERIFY(QFileInfo::exists(dbPath));
+
+        QDir().mkpath(QFileInfo(movedA).absolutePath());
+        QVERIFY(QFile::rename(bookA, movedA));
+
+        Backend verify(nullptr, configPath, dbPath);
+        verify.setStubReader(true);
+        QVERIFY(verify.openFile(movedA));
+        QCOMPARE(verify.currentCfi(), QString("omaread:loc:2:200"));
+        QVERIFY(qFuzzyCompare(verify.progress(), 0.42));
+        QCOMPARE(verify.bookmarks().size(), 1);
+        QCOMPARE(verify.highlights().size(), 2);
+        QCOMPARE(verify.highlights()[0].toMap().value("prefix").toString(), QString("before"));
+        QCOMPARE(verify.highlights()[0].toMap().value("suffix").toString(), QString("after"));
+
+        QVERIFY(verify.openFile(bookB));
+        QCOMPARE(verify.currentCfi(), QString("omaread:loc:4:400"));
+        QCOMPARE(verify.highlights().size(), 1);
+        QCOMPARE(verify.highlights()[0].toMap().value("note").toString(), QString("Beta note"));
+
+        const QString legacyBook = dir.filePath("legacy-book.epub");
+        QVERIFY(write(legacyBook, "PK\x03\x04legacy-book-bytes"));
+        const QString migDir = dir.filePath("migrate");
+        QDir().mkpath(migDir);
+        const QString legacyJson = migDir + "/state.json";
+        const QString legacyPayload = QStringLiteral(
+            "{\"style\":{\"fontSize\":23,\"fontFamily\":\"mono\",\"margins\":\"wide\"},"
+            "\"positions\":{\"%1\":{\"cfi\":\"omaread:loc:1:88\",\"progress\":0.61}},"
+            "\"bookmarks\":{\"%1\":[{\"cfi\":\"omaread:loc:1:88\",\"label\":\"Legacy Ch\",\"progress\":0.61,\"createdAt\":100}]},"
+            "\"highlights\":{\"%1\":[{\"cfi\":\"omaread:hl:1:10:20\",\"text\":\"Migrated quote\",\"note\":\"Kept\",\"color\":\"blue\",\"chapter\":\"Legacy Ch\",\"progress\":0.61,\"createdAt\":101}]}}")
+            .arg(legacyBook);
+        QVERIFY(write(legacyJson, legacyPayload.toUtf8()));
+
+        Backend migrated(nullptr, migDir + "/config.json", migDir + "/books.db");
+        migrated.setStubReader(true);
+        QCOMPARE(migrated.fontSize(), 23);
+        QCOMPARE(migrated.fontFamily(), QString("mono"));
+        QCOMPARE(migrated.margins(), QString("wide"));
+        QVERIFY(migrated.openFile(legacyBook));
+        QCOMPARE(migrated.currentCfi(), QString("omaread:loc:1:88"));
+        QCOMPARE(migrated.bookmarks().size(), 1);
+        QCOMPARE(migrated.highlights().size(), 1);
+        QCOMPARE(migrated.highlights()[0].toMap().value("note").toString(), QString("Kept"));
+
+        const QString healEpub = dir.filePath("self-heal.epub");
+        QVERIFY(writeZip(healEpub, {
+            {"mimetype", "application/epub+zip"},
+            {"META-INF/container.xml",
+             "<?xml version=\"1.0\"?><container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\">"
+             "<rootfiles><rootfile full-path=\"content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>"},
+            {"content.opf",
+             "<?xml version=\"1.0\"?><package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\">"
+             "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>Heal</dc:title></metadata>"
+             "<manifest><item id=\"c1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/></manifest>"
+             "<spine><itemref idref=\"c1\"/></spine></package>"},
+            {"ch1.xhtml",
+             "<html><body><p>First target word appears here in context alpha. "
+             "Second target word appears here in context beta.</p></body></html>"},
+        }));
+        Translator tr(dir.path() + "/lang");
+        Theme th(dir.path());
+        Backend healBackend(nullptr, dir.filePath("heal-cfg.json"), dir.filePath("heal.db"));
+        MainWindow healWin(&healBackend, &th, &tr);
+        healWin.resize(900, 640);
+        healWin.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&healWin));
+        QVERIFY(healBackend.openFile(healEpub));
+        healBackend.addHighlight("omaread:hl:0:0:5", "target word", "yellow", "beta one",
+                                 "Heal", 0.5, "Second", "appears here in context beta");
+        auto *healReader = healWin.findChild<ReaderView *>("readerView");
+        QVERIFY(healReader);
+        const QRectF secondWordRect = healReader->canvasRectForText("Second target word");
+        QVERIFY(!secondWordRect.isNull());
+        QTest::mouseClick(healReader, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(static_cast<int>(secondWordRect.center().x()),
+                                 static_cast<int>(secondWordRect.center().y())));
+        QVERIFY(healWin.notePopupOpen());
+    }
+
     void backendOpensDroppedUrlsAndUriLists() {
         QTemporaryDir dir;
         const QString bookPath = dir.filePath("My Novel.epub");

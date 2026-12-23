@@ -28,6 +28,9 @@
 #include <cmath>
 #include <litehtml.h>
 #include <pugixml.hpp>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #ifdef OMAREAD_HAS_WOFF2
 #include <woff2/decode.h>
 #endif
@@ -430,9 +433,9 @@ void convertMathNodeToHtml(const pugi::xml_node &node, QString &out) {
     if (tag == "mo") {
         const QString t = collectMathPlainText(node);
         if (isSpacedMathOp(t))
-            out += QStringLiteral(" %1 ").arg(mathEscape(t));
+            out += QStringLiteral("\u2009%1\u2009").arg(mathEscape(t));
         else if (t == "," || t == ";" || t == ":")
-            out += mathEscape(t) + QLatin1Char(' ');
+            out += mathEscape(t) + QChar(0x2009);
         else
             out += mathEscape(t);
         return;
@@ -905,6 +908,98 @@ QString normalizeXhtmlForHtml5(QString html) {
         static const QRegularExpression epubTypeRe(QStringLiteral("\\bepub:type\\s*="),
                                                    QRegularExpression::CaseInsensitiveOption);
         html.replace(epubTypeRe, QStringLiteral("data-epub-type="));
+    }
+
+    static const QSet<QString> blockTags = {
+        QStringLiteral("html"), QStringLiteral("head"), QStringLiteral("body"),
+        QStringLiteral("div"), QStringLiteral("p"), QStringLiteral("section"),
+        QStringLiteral("article"), QStringLiteral("aside"), QStringLiteral("header"),
+        QStringLiteral("footer"), QStringLiteral("nav"), QStringLiteral("main"),
+        QStringLiteral("table"), QStringLiteral("thead"), QStringLiteral("tbody"),
+        QStringLiteral("tfoot"), QStringLiteral("tr"), QStringLiteral("td"),
+        QStringLiteral("th"), QStringLiteral("ul"), QStringLiteral("ol"),
+        QStringLiteral("li"), QStringLiteral("dl"), QStringLiteral("dt"),
+        QStringLiteral("dd"), QStringLiteral("blockquote"), QStringLiteral("figure"),
+        QStringLiteral("figcaption"), QStringLiteral("hr"),
+        QStringLiteral("h1"), QStringLiteral("h2"), QStringLiteral("h3"),
+        QStringLiteral("h4"), QStringLiteral("h5"), QStringLiteral("h6"),
+    };
+    auto isAsciiWs = [](QChar c) {
+        return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+    };
+    {
+        QString compact;
+        compact.reserve(html.size());
+        const qsizetype n = html.size();
+        qsizetype i = 0;
+        int preDepth = 0;
+        QString lastTag;
+        while (i < n) {
+            if (html[i] == '<') {
+                qsizetype j = i + 1;
+                QChar quote;
+                while (j < n) {
+                    const QChar c = html[j];
+                    if (!quote.isNull()) {
+                        if (c == quote)
+                            quote = QChar();
+                    } else if (c == '"' || c == '\'') {
+                        quote = c;
+                    } else if (c == '>') {
+                        break;
+                    }
+                    ++j;
+                }
+                const qsizetype end = (j < n) ? (j + 1) : n;
+                const bool isClosing = (i + 1 < n && html[i + 1] == '/');
+                qsizetype nameStart = i + (isClosing ? 2 : 1);
+                qsizetype nameEnd = nameStart;
+                while (nameEnd < end && (html[nameEnd].isLetterOrNumber() || html[nameEnd] == '-'))
+                    ++nameEnd;
+                const QString tname = html.mid(nameStart, nameEnd - nameStart).toLower();
+                if (tname == "pre" || tname == "textarea" || tname == "style" || tname == "script") {
+                    if (isClosing)
+                        preDepth = std::max(0, preDepth - 1);
+                    else if (end < 2 || html[end - 2] != '/')
+                        ++preDepth;
+                }
+                compact += QStringView(html).mid(i, end - i);
+                lastTag = tname;
+                i = end;
+            } else if (preDepth > 0) {
+                const qsizetype nextLt = html.indexOf(QLatin1Char('<'), i);
+                const qsizetype end = nextLt >= 0 ? nextLt : n;
+                compact += QStringView(html).mid(i, end - i);
+                i = end;
+            } else if (isAsciiWs(html[i])) {
+                const qsizetype wsStart = i;
+                while (i < n && isAsciiWs(html[i]))
+                    ++i;
+                bool dropWs = false;
+                if (wsStart > 0 && html[wsStart - 1] == '>' && i < n && html[i] == '<') {
+                    if (blockTags.contains(lastTag)) {
+                        dropWs = true;
+                    } else {
+                        const bool nextClosing = (i + 1 < n && html[i + 1] == '/');
+                        qsizetype ns = i + (nextClosing ? 2 : 1);
+                        qsizetype ne = ns;
+                        while (ne < n && (html[ne].isLetterOrNumber() || html[ne] == '-'))
+                            ++ne;
+                        if (blockTags.contains(html.mid(ns, ne - ns).toLower()))
+                            dropWs = true;
+                    }
+                }
+                if (!dropWs)
+                    compact.append(QLatin1Char(' '));
+            } else {
+                const qsizetype runStart = i;
+                while (i < n && html[i] != '<' && !isAsciiWs(html[i]))
+                    ++i;
+                compact += QStringView(html).mid(runStart, i - runStart);
+                lastTag.clear();
+            }
+        }
+        html = std::move(compact);
     }
     return html;
 }
@@ -1941,6 +2036,9 @@ void ReaderView::closeBook() {
     clearSelection();
     m_book.reset();
     m_doc.reset();
+#ifdef __GLIBC__
+    malloc_trim(0);
+#endif
     m_coverImage = QImage();
     m_currentImagePage = QImage();
     m_secondImagePage = QImage();
@@ -1979,7 +2077,14 @@ void ReaderView::loadSection(int sectionIndex, int targetCharOffset, bool snapTo
     m_secondImageSection = -1;
     m_fixedSection = false;
     m_fixedSize = QSizeF();
+    const bool hadDoc = static_cast<bool>(m_doc);
     m_doc.reset();
+#ifdef __GLIBC__
+    if (hadDoc)
+        malloc_trim(0);
+#else
+    Q_UNUSED(hadDoc);
+#endif
 
     const BookSection &sec = m_book->sections()[sectionIndex];
     if (sec.isImagePage) {

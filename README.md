@@ -2,31 +2,33 @@
 
 Fast, keyboard-first e-book reader for Omarchy.
 
-Reads **EPUB**, **MOBI**, **AZW3 / KF8**, **FB2**, and **CBZ** books in a single native Qt 6 / Qt Quick binary that follows the Omarchy theme (light and dark), Hyprland window rounding, and system language live.
+Reads **EPUB**, **MOBI**, **AZW3 / KF8**, **FB2**, and **CBZ** books in a single native Qt 6 binary that follows the Omarchy theme (light and dark), Hyprland window rounding, and system language live.
 
 ## Stack
 
-- **C++20 + Qt 6 Quick (QML) + CMake**
-- **Qt WebEngine** (lazy-loaded on first book open so empty launches are instant) + bundled **[foliate-js](https://github.com/johnfactotum/foliate-js)** (MIT)
-- Custom `omaread://` `QWebEngineUrlSchemeHandler` streaming books straight from disk with no temp extraction or local HTTP server
-- Atomic state persistence (`QSaveFile`) for per-book reading positions, bookmarks, and typography settings
+- **C++20 + Qt 6 Widgets + CMake** (no Chromium, no QML runtime, single process)
+- Native C++ book parsers (**libzip** BSD + **pugixml** MIT + native PalmDOC/HUFF-CDIC/KF8 decoder)
+- **[litehtml](https://github.com/litehtml/litehtml)** (BSD-3-Clause) HTML5/CSS3 layout engine painted natively with `QPainter` — single process, no Chromium/WebEngine overhead
+- Atomic state persistence (`QSaveFile`) for per-book reading positions, bookmarks, highlights, notes, and typography settings
 
 ## Shortcuts
 
 | Key | Action |
 | --- | --- |
 | `Ctrl+O` | Open a book |
-| `Space` / `→` / `L` / `J` / `PgDn` | Next page |
-| `Shift+Space` / `←` / `H` / `K` / `PgUp` | Previous page |
+| `Space` / `→` / `PgDn` / `J` / `L` | Next page |
+| `Shift+Space` / `←` / `PgUp` / `K` / `H` | Previous page |
+| `[` / `]` | Jump back or forward in link history |
 | `T` | Show or hide contents sidebar |
-| `/` / `Ctrl+F` | Search in book |
 | `B` | Toggle bookmark on current page |
+| `N` | Show or hide highlights and notes |
+| `/` / `Ctrl+F` | Search in book |
+| `Ctrl+Enter` | Save highlight note |
 | `A` | Reading appearance (font size, family, line spacing, margins, layout, page transition) |
-| `+` / `-` / `0` | Increase, decrease, or reset font size |
+| `+` / `-` / `0` (or `Ctrl+`) | Increase, decrease, or reset font size |
 | `F` | Cycle font family (Serif / Sans / Mono / Dyslexic) |
 | `M` | Toggle paginated or scrolled view |
 | `C` | Switch between one or two pages |
-| `[` / `]` | Jump back or forward in link history |
 | `Esc` | Close panel or overlay |
 | `?` | Show or hide shortcuts |
 | `Q` / `Ctrl+Q` | Quit |
@@ -42,4 +44,4 @@ cmake --install build --prefix ~/.local
 
 ## License
 
-MIT. Bundles [foliate-js](https://github.com/johnfactotum/foliate-js) (MIT) and adapts Omarchy's app template & `PortalFilePicker` (MIT).
+MIT. Uses [litehtml](https://github.com/litehtml/litehtml) (BSD-3-Clause), [libzip](https://libzip.org/) (BSD), [pugixml](https://pugixml.org/) (MIT), [OpenDyslexic](https://opendyslexic.org/) (SIL OFL 1.1), and adapts Omarchy's app template & `PortalFilePicker` (MIT).

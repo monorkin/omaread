@@ -1,36 +1,19 @@
+#include <QApplication>
 #include <QCommandLineParser>
-#include <QGuiApplication>
 #include <QIcon>
-#include <QKeySequence>
-#include <QQmlApplicationEngine>
-#include <QQmlContext>
-#include <QQuickStyle>
-#include <QQuickWindow>
 #include <QTimer>
-#include <QUrl>
-#include <QQuickWebEngineProfile>
-#include <QtWebEngineQuick/qtwebenginequickglobal.h>
 
 #include "backend.h"
-#include "bookschemehandler.h"
+#include "mainwindow.h"
 #include "portalfilepicker.h"
 #include "theme.h"
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
-
-    if (qEnvironmentVariable("QT_QPA_PLATFORM") == QLatin1String("offscreen")
-        && !qEnvironmentVariableIsSet("QTWEBENGINE_CHROMIUM_FLAGS")) {
-        qputenv("QTWEBENGINE_CHROMIUM_FLAGS", QByteArrayLiteral("--disable-gpu"));
-    }
-
-    BookSchemeHandler::registerScheme();
-    QtWebEngineQuick::initialize();
-
-    QGuiApplication app(argc, argv);
+    qputenv("QT_QPA_PLATFORMTHEME", QByteArrayLiteral("generic"));
+    QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("omaread"));
     app.setApplicationVersion(QStringLiteral("0.1.0"));
-
     app.setDesktopFileName(QStringLiteral("omaread"));
     app.setWindowIcon(QIcon::fromTheme(QStringLiteral("omaread"), QIcon(QStringLiteral(":/omaread.svg"))));
 
@@ -41,29 +24,15 @@ int main(int argc, char *argv[]) {
     parser.addPositionalArgument(QStringLiteral("book"), QStringLiteral("E-book file to open"), QStringLiteral("[book]"));
     parser.process(app);
 
-    QQuickStyle::setStyle(QStringLiteral("Material"));
-
     Translator translator;
     app.installTranslator(&translator);
 
-    BookSchemeHandler schemeHandler;
-    QQuickWebEngineProfile *profile = QQuickWebEngineProfile::defaultProfile();
-    profile->setHttpCacheType(QQuickWebEngineProfile::MemoryHttpCache);
-    profile->setPersistentCookiesPolicy(QQuickWebEngineProfile::NoPersistentCookies);
-    profile->installUrlSchemeHandler(QByteArrayLiteral("omaread"), &schemeHandler);
-
     Theme theme;
     PortalFilePicker filePicker;
-    Backend backend(&schemeHandler, &filePicker);
+    Backend backend(&filePicker);
 
-    QQmlApplicationEngine engine;
-    QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
-    engine.rootContext()->setContextProperty(QStringLiteral("translator"), &translator);
-    engine.rootContext()->setContextProperty(QStringLiteral("theme"), &theme);
-    engine.rootContext()->setContextProperty(QStringLiteral("backend"), &backend);
-    engine.load(QUrl(QStringLiteral("qrc:/Main.qml")));
-    if (engine.rootObjects().isEmpty())
-        return 1;
+    MainWindow window(&backend, &theme, &translator);
+    window.show();
 
     const QStringList args = parser.positionalArguments();
     if (!args.isEmpty())
@@ -71,27 +40,19 @@ int main(int argc, char *argv[]) {
 
     if (const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT"); !shot.isEmpty()) {
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
-        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()); window && size.size() == 2)
-            window->resize(size[0].toInt(), size[1].toInt());
+        if (size.size() == 2)
+            window.resize(size[0].toInt(), size[1].toInt());
         const QStringList keys = qEnvironmentVariable("OMARCHY_LOOK_KEYS").split(' ', Qt::SkipEmptyParts);
         for (int i = 0; i < keys.size(); ++i) {
-            QTimer::singleShot(800 + i * 300, &app, [&engine, key = QKeySequence(keys[i])] {
-                for (QObject *shortcut : engine.rootObjects().constFirst()->findChildren<QObject *>()) {
-                    if (qstrcmp(shortcut->metaObject()->className(), "QQuickShortcut") == 0
-                        && shortcut->property("enabled").toBool()
-                        && QKeySequence(shortcut->property("sequence").toString()) == key) {
-                        QMetaObject::invokeMethod(shortcut, "activated");
-                        break;
-                    }
-                }
+            QTimer::singleShot(150 + i * 150, &app, [&window, key = keys[i]] {
+                window.triggerKeySequence(key);
             });
         }
         const int delay = qEnvironmentVariableIsSet("OMARCHY_LOOK_DELAY_MS")
                               ? qEnvironmentVariableIntValue("OMARCHY_LOOK_DELAY_MS")
-                              : 1500;
-        QTimer::singleShot(800 + keys.size() * 300 + delay, &app, [&engine, shot] {
-            if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()))
-                window->grabWindow().save(shot);
+                              : 250;
+        QTimer::singleShot(150 + keys.size() * 150 + delay, &app, [&window, shot] {
+            window.grab().save(shot);
             QCoreApplication::quit();
         });
     }

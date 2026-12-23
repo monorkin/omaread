@@ -1,7 +1,5 @@
 <RCC>
     <qresource prefix="/">
-        <file alias="Main.qml">Main.qml</file>
-        <file alias="ReaderSurface.qml">ReaderSurface.qml</file>
         <file alias="omaread.svg">../share/omaread.svg</file>
         <file alias="icons/contents.svg">../share/icons/contents.svg</file>
         <file alias="icons/search.svg">../share/icons/search.svg</file>
@@ -12,27 +10,9 @@
         <file alias="icons/trash.svg">../share/icons/trash.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
-        <file alias="web/reader.html">web/reader.html</file>
-        <file alias="web/omaread-bridge.js">web/omaread-bridge.js</file>
-        <file alias="web/fonts/opendyslexic-regular.ttf">web/fonts/opendyslexic-regular.ttf</file>
-        <file alias="web/fonts/opendyslexic-regular.woff2">web/fonts/opendyslexic-regular.woff2</file>
-        <file alias="web/fonts/opendyslexic-bold.woff2">web/fonts/opendyslexic-bold.woff2</file>
-        <file alias="web/fonts/opendyslexic-italic.woff2">web/fonts/opendyslexic-italic.woff2</file>
-        <file alias="web/fonts/opendyslexic-bold-italic.woff2">web/fonts/opendyslexic-bold-italic.woff2</file>
-        <file alias="web/foliate-js/view.js">web/foliate-js/view.js</file>
-        <file alias="web/foliate-js/epub.js">web/foliate-js/epub.js</file>
-        <file alias="web/foliate-js/epubcfi.js">web/foliate-js/epubcfi.js</file>
-        <file alias="web/foliate-js/mobi.js">web/foliate-js/mobi.js</file>
-        <file alias="web/foliate-js/fb2.js">web/foliate-js/fb2.js</file>
-        <file alias="web/foliate-js/comic-book.js">web/foliate-js/comic-book.js</file>
-        <file alias="web/foliate-js/paginator.js">web/foliate-js/paginator.js</file>
-        <file alias="web/foliate-js/fixed-layout.js">web/foliate-js/fixed-layout.js</file>
-        <file alias="web/foliate-js/progress.js">web/foliate-js/progress.js</file>
-        <file alias="web/foliate-js/overlayer.js">web/foliate-js/overlayer.js</file>
-        <file alias="web/foliate-js/text-walker.js">web/foliate-js/text-walker.js</file>
-        <file alias="web/foliate-js/search.js">web/foliate-js/search.js</file>
-        <file alias="web/foliate-js/footnotes.js">web/foliate-js/footnotes.js</file>
-        <file alias="web/foliate-js/vendor/zip.js">web/foliate-js/vendor/zip.js</file>
-        <file alias="web/foliate-js/vendor/fflate.js">web/foliate-js/vendor/fflate.js</file>
+        <file alias="fonts/opendyslexic-regular.ttf">../share/fonts/opendyslexic-regular.ttf</file>
+        <file alias="fonts/opendyslexic-bold.ttf">../share/fonts/opendyslexic-bold.ttf</file>
+        <file alias="fonts/opendyslexic-italic.ttf">../share/fonts/opendyslexic-italic.ttf</file>
+        <file alias="fonts/opendyslexic-bold-italic.ttf">../share/fonts/opendyslexic-bold-italic.ttf</file>
     </qresource>
 </RCC>

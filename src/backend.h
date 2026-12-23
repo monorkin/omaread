@@ -5,7 +5,6 @@
 #include <QUrl>
 #include <QVariantList>
 
-class BookSchemeHandler;
 class FilePicker;
 
 class Backend : public QObject {
@@ -14,7 +13,6 @@ class Backend : public QObject {
     Q_PROPERTY(bool hasBook READ hasBook NOTIFY bookChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(QString bookPath READ bookPath NOTIFY bookChanged)
-    Q_PROPERTY(QString bookUrl READ bookUrl NOTIFY bookChanged)
     Q_PROPERTY(QString bookTitle READ bookTitle NOTIFY bookChanged)
     Q_PROPERTY(QString bookAuthor READ bookAuthor NOTIFY bookChanged)
     Q_PROPERTY(QString chapterTitle READ chapterTitle NOTIFY locationChanged)
@@ -44,15 +42,13 @@ class Backend : public QObject {
     Q_PROPERTY(bool stubReader READ stubReader WRITE setStubReader NOTIFY stubReaderChanged)
 
 public:
-    explicit Backend(BookSchemeHandler *schemeHandler = nullptr,
-                     FilePicker *filePicker = nullptr,
+    explicit Backend(FilePicker *filePicker = nullptr,
                      const QString &statePath = QString(),
                      QObject *parent = nullptr);
 
     bool hasBook() const { return !m_bookPath.isEmpty(); }
     bool loading() const { return m_loading; }
     QString bookPath() const { return m_bookPath; }
-    QString bookUrl() const { return m_bookUrl; }
     QString bookTitle() const { return m_bookTitle; }
     QString bookAuthor() const { return m_bookAuthor; }
     QString chapterTitle() const { return m_chapterTitle; }
@@ -181,17 +177,13 @@ private:
     void reloadCurrentBookmarks();
     void reloadCurrentHighlights();
 
-    BookSchemeHandler *m_schemeHandler = nullptr;
     FilePicker *m_filePicker = nullptr;
     QString m_statePath;
 
-    bool m_readerReady = false;
     bool m_loading = false;
     bool m_stubReader = false;
 
     QString m_bookPath;
-    QString m_bookUrl;
-    QString m_bookToken;
     QString m_bookTitle;
     QString m_bookAuthor;
     QString m_chapterTitle;

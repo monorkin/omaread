@@ -18,7 +18,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include "bookschemehandler.h"
 #include "filepicker.h"
 
 namespace {
@@ -39,6 +38,17 @@ bool isValidHighlightColor(const QString &color) {
         || color == QStringLiteral("blue") || color == QStringLiteral("pink");
 }
 
+void ensureDyslexicFontsLoaded() {
+    static bool loaded = false;
+    if (loaded)
+        return;
+    loaded = true;
+    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/opendyslexic-regular.ttf"));
+    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/opendyslexic-bold.ttf"));
+    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/opendyslexic-italic.ttf"));
+    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/opendyslexic-bold-italic.ttf"));
+}
+
 void sortHighlightsInBookOrder(QVariantList &list) {
     std::stable_sort(list.begin(), list.end(), [](const QVariant &a, const QVariant &b) {
         const QVariantMap ma = a.toMap();
@@ -53,10 +63,8 @@ void sortHighlightsInBookOrder(QVariantList &list) {
 }
 }
 
-Backend::Backend(BookSchemeHandler *schemeHandler, FilePicker *filePicker,
-                 const QString &statePath, QObject *parent)
+Backend::Backend(FilePicker *filePicker, const QString &statePath, QObject *parent)
     : QObject(parent)
-    , m_schemeHandler(schemeHandler)
     , m_filePicker(filePicker)
     , m_statePath(statePath.isEmpty() ? defaultStatePath() : statePath) {
     loadState();
@@ -136,6 +144,8 @@ void Backend::setFontFamily(const QString &family) {
     if (family != QStringLiteral("serif") && family != QStringLiteral("sans")
         && family != QStringLiteral("mono") && family != QStringLiteral("dyslexic"))
         return;
+    if (family == QStringLiteral("dyslexic"))
+        ensureDyslexicFontsLoaded();
     if (m_fontFamily == family)
         return;
     m_fontFamily = family;
@@ -217,11 +227,6 @@ bool Backend::openFile(const QString &pathOrUrl) {
 
     dismissError();
 
-    if (m_schemeHandler && !m_bookToken.isEmpty()) {
-        m_schemeHandler->unregisterBook(m_bookToken);
-        m_bookToken.clear();
-    }
-
     const QVariantMap saved = m_positionsByBook.value(path).toMap();
     m_bookPath = path;
     m_bookTitle = info.completeBaseName();
@@ -236,16 +241,6 @@ bool Backend::openFile(const QString &pathOrUrl) {
     m_searchResults.clear();
     m_searching = false;
 
-    if (m_schemeHandler) {
-        m_bookUrl = m_schemeHandler->registerBook(path);
-        const QUrl parsed(m_bookUrl);
-        const QStringList parts = parsed.path().split('/', Qt::SkipEmptyParts);
-        if (parts.size() >= 2 && parts[0] == QStringLiteral("book"))
-            m_bookToken = parts[1];
-    } else {
-        m_bookUrl = QUrl::fromLocalFile(path).toString();
-    }
-
     m_loading = !m_stubReader;
     reloadCurrentBookmarks();
     reloadCurrentHighlights();
@@ -259,8 +254,8 @@ bool Backend::openFile(const QString &pathOrUrl) {
     emit searchChanged();
     emit selectionCleared();
 
-    if (m_readerReady && !m_stubReader)
-        emit readerOpenRequested(m_bookUrl, m_currentCfi);
+    if (!m_stubReader)
+        emit readerOpenRequested(m_bookPath, m_currentCfi);
     return true;
 }
 
@@ -567,14 +562,17 @@ QString Backend::previewFontFamily(const QString &key) const {
                           QStringLiteral("Liberation Mono"), QStringLiteral("DejaVu Sans Mono")},
                          QFont::Monospace);
     }
+    if (key == QStringLiteral("dyslexic")) {
+        ensureDyslexicFontsLoaded();
+        return QStringLiteral("OpenDyslexic");
+    }
     return {};
 }
 
 void Backend::onReaderReady() {
-    m_readerReady = true;
     emit styleChanged();
     if (hasBook() && !m_stubReader)
-        emit readerOpenRequested(m_bookUrl, m_currentCfi);
+        emit readerOpenRequested(m_bookPath, m_currentCfi);
 }
 
 void Backend::onBookLoaded(const QString &title, const QString &author, const QString &tocJson) {
@@ -714,8 +712,11 @@ void Backend::loadState() {
     if (style.contains(QStringLiteral("fontFamily"))) {
         const QString f = style.value(QStringLiteral("fontFamily")).toString();
         if (f == QStringLiteral("serif") || f == QStringLiteral("sans")
-            || f == QStringLiteral("mono") || f == QStringLiteral("dyslexic"))
+            || f == QStringLiteral("mono") || f == QStringLiteral("dyslexic")) {
             m_fontFamily = f;
+            if (f == QStringLiteral("dyslexic"))
+                ensureDyslexicFontsLoaded();
+        }
     }
     if (style.contains(QStringLiteral("paginated")))
         m_paginated = style.value(QStringLiteral("paginated")).toBool(true);

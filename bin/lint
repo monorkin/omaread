@@ -182,9 +182,6 @@ def collect_targets():
             path = os.path.join(bin_dir, name)
             if os.path.isfile(path):
                 targets.append(os.path.join("bin", name))
-    for rel in ("src/web/omaread-bridge.js", "src/web/reader.html"):
-        if os.path.isfile(os.path.join(ROOT, rel)):
-            targets.append(rel)
     return sorted(set(targets))
 
 

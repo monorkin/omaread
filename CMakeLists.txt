@@ -10,15 +10,25 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 find_package(Qt6 REQUIRED COMPONENTS
-  Core Gui Network Qml Quick QuickControls2 DBus WebEngineCore WebEngineQuick WebChannel Test)
+  Core Gui Widgets Network DBus Svg Test)
+find_package(litehtml REQUIRED)
+find_package(libzip REQUIRED)
+find_package(pugixml REQUIRED)
+find_library(WOFF2DEC_LIB woff2dec)
+find_path(WOFF2_INCLUDE_DIR woff2/decode.h)
 
 file(GLOB omaread_sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
 list(REMOVE_ITEM omaread_sources ${CMAKE_SOURCE_DIR}/src/main.cpp)
 add_library(omaread_core STATIC ${omaread_sources})
 target_include_directories(omaread_core PUBLIC src)
 target_link_libraries(omaread_core PUBLIC
-  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2
-  Qt6::DBus Qt6::WebEngineCore Qt6::WebEngineQuick Qt6::WebChannel)
+  Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::DBus Qt6::Svg
+  litehtml libzip::zip pugixml::pugixml)
+if(WOFF2DEC_LIB AND WOFF2_INCLUDE_DIR)
+  target_include_directories(omaread_core PRIVATE ${WOFF2_INCLUDE_DIR})
+  target_link_libraries(omaread_core PUBLIC ${WOFF2DEC_LIB})
+  target_compile_definitions(omaread_core PRIVATE OMAREAD_HAS_WOFF2=1)
+endif()
 target_compile_options(omaread_core PUBLIC -Wall -Wextra)
 
 add_executable(omaread src/main.cpp src/resources.qrc)
